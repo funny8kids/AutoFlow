@@ -15,13 +15,27 @@
 
 ---
 
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="AutoFlow Banner" width="100%" />
+</p>
+
 ## AutoFlow 是什么
 
 AutoFlow 是一个本地优先的 Android 自动化引擎：用 **触发器（When）→ 条件（If）→ 动作（Do）** 把手机上重复的操作编排成可复用、可分享、可自动执行的宏。
 
 它面向希望完全掌控设备自动化的用户，同时提供现代 Material 3 界面、AI 辅助生成、动作块、变量系统与分级权限能力。
 
+> **一句话理解：** 你可以让它“连上公司 WiFi 就静音”“电量充满就提醒拔充电器”“每天 23:00 进入睡眠模式”——AutoFlow 负责把这些想法变成可靠运行在手机上的自动化流程。
+>
 > AutoFlow 是独立实现项目，与 MacroDroid 及其他同类产品无关联，不包含任何第三方代码或资源。
+
+## 界面预览
+
+<p align="center">
+  <img src="docs/assets/dashboard.svg" alt="AutoFlow Dashboard" width="360" />
+</p>
+
+<p align="center"><sub>首页控制台：运行状态、核心指标、快捷操作与权限健康一览</sub></p>
 
 ## 核心能力
 
@@ -88,6 +102,12 @@ AutoFlow 只在你主动启用相关能力时使用对应权限：
 | 悬浮窗 | 连点器悬浮球 |
 | Root / Shizuku | 可选的特权 Shell 动作 |
 
+## 发布版本
+
+最新 Release 会随 `main` 分支构建自动更新，APK 可直接在 GitHub Releases 下载：
+
+[![Latest Release](https://img.shields.io/github/v/release/funny8kids/AutoFlow?display_name=tag&sort=semver)](https://github.com/funny8kids/AutoFlow/releases/latest)
+
 ## 快速开始
 
 ### 环境要求
@@ -139,6 +159,14 @@ adb logcat | grep -E "AndroidRuntime|AutoFlow"
 |---|---|---|
 | [android.yml](.github/workflows/android.yml) | push main / PR / tag / 手动 | 单元测试、构建 debug APK、上传产物，tag 时发布 Release |
 | [emulator-smoke.yml](.github/workflows/emulator-smoke.yml) | push main / PR / 手动 | 构建 APK + 在 Android 模拟器上执行 instrumentation 冒烟、抓日志与截图 |
+
+## 执行架构
+
+<p align="center">
+  <img src="docs/assets/architecture.svg" alt="AutoFlow Architecture" width="100%" />
+</p>
+
+从系统事件到动作落地，`Registry` 定义能力元数据，`TriggerManager` 负责监听与调度，`MacroEngine` 负责约束、控制流与动作执行，`ActionExecutors` 负责把每个动作真正落到设备上。
 
 ## 项目结构
 
