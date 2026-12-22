@@ -35,13 +35,13 @@
   <text x="74" y="158" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="17" font-weight="700" fill="#C8CEFF">触发层 · 118 Triggers</text>
   <g font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="14" fill="#B7C1DE">
     <rect x="70" y="178" width="228" height="44" rx="12" fill="#18213E"/>
-    <text x="88" y="205">⏰ 时间 / 闹钟 / 日历</text>
+    <text x="88" y="205">时间 / 闹钟 / 日历</text>
     <rect x="70" y="232" width="228" height="44" rx="12" fill="#18213E"/>
-    <text x="88" y="259">📡 广播 / 网络 / 蓝牙 / NFC</text>
+    <text x="88" y="259">广播 / 网络 / 蓝牙 / NFC</text>
     <rect x="70" y="286" width="228" height="44" rx="12" fill="#18213E"/>
-    <text x="88" y="313">📱 应用 / 通知 / 短信 / 通话</text>
+    <text x="88" y="313">应用 / 通知 / 短信 / 通话</text>
     <rect x="70" y="340" width="228" height="44" rx="12" fill="#18213E"/>
-    <text x="88" y="367">🌡 传感器 / 位置 / 天气</text>
+    <text x="88" y="367">传感器 / 位置 / 天气</text>
   </g>
 
   <line x1="334" y1="212" x2="408" y2="212" stroke="#6C7CFF" stroke-width="3" marker-end="url(#arrow)"/>
@@ -73,22 +73,22 @@
   <text x="906" y="158" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="17" font-weight="700" fill="#B8F5E8">落地层 · 214 Actions</text>
   <g font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="14" fill="#B7D9D3">
     <rect x="902" y="178" width="228" height="44" rx="12" fill="#142B2D"/>
-    <text x="920" y="205">🔊 界面 / 通知 / 语音</text>
+    <text x="920" y="205">界面 / 通知 / 语音</text>
     <rect x="902" y="232" width="228" height="44" rx="12" fill="#142B2D"/>
-    <text x="920" y="259">📶 网络 / WiFi / HTTP</text>
+    <text x="920" y="259">网络 / WiFi / HTTP</text>
     <rect x="902" y="286" width="228" height="44" rx="12" fill="#142B2D"/>
-    <text x="920" y="313">👆 无障碍 UI 交互</text>
+    <text x="920" y="313">无障碍 UI 交互</text>
     <rect x="902" y="340" width="228" height="44" rx="12" fill="#142B2D"/>
-    <text x="920" y="367">🗂 文件 / 图片 / Root</text>
+    <text x="920" y="367">文件 / 图片 / Root</text>
   </g>
 
   <!-- bottom band -->
   <rect x="48" y="432" width="1104" height="56" rx="18" fill="#0D1328" stroke="#252F50"/>
   <g font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="14" fill="#9AA5C4">
-    <text x="74" y="466">⚡ 自适应轮询</text>
-    <text x="250" y="466">🛡 前台保活</text>
-    <text x="410" y="466">🔐 AES-GCM 备份</text>
-    <text x="610" y="466">🔔 通知监听 / 无障碍 / Root 分级</text>
+    <text x="74" y="466">自适应轮询</text>
+    <text x="250" y="466">前台保活</text>
+    <text x="410" y="466">AES-GCM 备份</text>
+    <text x="610" y="466">通知监听 / 无障碍 / Root 分级</text>
     <text x="1008" y="466" fill="#6C7CFF" font-weight="700">AutoFlow</text>
   </g>
 </svg>

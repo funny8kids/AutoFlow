@@ -1,12 +1,15 @@
 package com.autoflow.app
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -43,6 +46,11 @@ class EmulatorSmokeTest {
         compose.waitForIdle()
     }
 
+    private fun scrollToText(text: String) {
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
+        compose.waitForIdle()
+    }
+
     @Test
     fun coldStartNavigatesCoreScreens() {
         // 首次安装会进入引导页；已完成后直达首页。
@@ -50,6 +58,7 @@ class EmulatorSmokeTest {
         if (hasText("跳过")) tapText("跳过")
 
         waitForText("快捷操作")
+        scrollToText("新建自动化宏")
         compose.onNodeWithText("新建自动化宏").assertIsDisplayed()
 
         // 模板页
@@ -60,6 +69,7 @@ class EmulatorSmokeTest {
         // 返回首页并进入宏编辑器
         tapText("首页")
         waitForText("快捷操作")
+        scrollToText("新建自动化宏")
         tapText("新建自动化宏")
         waitForText("编辑宏")
         compose.onAllNodesWithText("编辑宏").onFirst().assertIsDisplayed()

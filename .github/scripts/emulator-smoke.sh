@@ -55,6 +55,9 @@ echo "::endgroup::"
 
 echo "::group::Collect diagnostics"
 # 测试结束后重新拉起 App（已跳过引导），截取真实首页用于 README 与问题排查。
+adb shell svc power stayon true >/dev/null 2>&1 || true
+adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null 2>&1 || true
 sleep 3
 adb exec-out screencap -p > "$OUT/smoke-home.png" || true
