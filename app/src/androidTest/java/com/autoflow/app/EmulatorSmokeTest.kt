@@ -34,11 +34,11 @@ class EmulatorSmokeTest {
         }
     }
 
-    private fun hasText(text: String): Boolean =
+    private fun containsText(text: String): Boolean =
         compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
     private fun waitForText(text: String, timeoutMs: Long = 15_000L) {
-        compose.waitUntil(timeoutMs) { hasText(text) }
+        compose.waitUntil(timeoutMs) { containsText(text) }
     }
 
     private fun tapText(text: String) {
@@ -54,8 +54,8 @@ class EmulatorSmokeTest {
     @Test
     fun coldStartNavigatesCoreScreens() {
         // 首次安装会进入引导页；已完成后直达首页。
-        compose.waitUntil(15_000L) { hasText("跳过") || hasText("快捷操作") }
-        if (hasText("跳过")) tapText("跳过")
+        compose.waitUntil(15_000L) { containsText("跳过") || containsText("快捷操作") }
+        if (containsText("跳过")) tapText("跳过")
 
         waitForText("快捷操作")
         scrollToText("新建自动化宏")
