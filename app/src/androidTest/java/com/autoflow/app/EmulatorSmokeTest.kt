@@ -1,6 +1,8 @@
 package com.autoflow.app
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -43,6 +45,20 @@ class EmulatorSmokeTest {
         compose.waitForIdle()
     }
 
+    private fun hasClickableDescription(text: String): Boolean =
+        compose.onAllNodes(hasClickAction() and hasContentDescription(text))
+            .fetchSemanticsNodes().isNotEmpty()
+
+    private fun waitForClickableDescription(text: String, timeoutMs: Long = 15_000L) {
+        compose.waitUntil(timeoutMs) { hasClickableDescription(text) }
+    }
+
+    private fun tapClickableDescription(text: String) {
+        compose.onAllNodes(hasClickAction() and hasContentDescription(text))
+            .onFirst().performClick()
+        compose.waitForIdle()
+    }
+
     @Test
     fun coldStartNavigatesCoreScreens() {
         // 首次安装会进入引导页；已完成后直达首页。
@@ -64,7 +80,8 @@ class EmulatorSmokeTest {
         // 宏列表（首次为空）→ 新建宏编辑器
         tapText("宏")
         waitForText("还没有宏")
-        tapText("新建宏")
+        waitForClickableDescription("新建宏")
+        tapClickableDescription("新建宏")
         waitForText("编辑宏")
         compose.onAllNodesWithText("编辑宏").onFirst().assertIsDisplayed()
 

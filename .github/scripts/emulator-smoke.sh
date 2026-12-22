@@ -43,6 +43,9 @@ echo "permissions granted"
 echo "::endgroup::"
 
 echo "::group::Run instrumented emulator smoke"
+adb shell svc power stayon true >/dev/null 2>&1 || true
+adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
 adb logcat -c || true
 set +e
 timeout 300 adb shell am instrument -w -r \

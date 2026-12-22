@@ -751,7 +751,7 @@ private fun MacroListScreen(
                 onClick = onCreate,
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                icon = { Icon(Icons.Default.Add, contentDescription = "新建宏") },
                 text = { Text("新建宏") },
             )
         },
