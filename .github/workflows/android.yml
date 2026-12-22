@@ -63,12 +63,47 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
+      - name: Read app version
+        id: version
+        run: |
+          VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved version: $VERSION"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: AutoFlow-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 30
+
+      - name: Publish or update main release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: AutoFlow ${{ steps.version.outputs.version }}
+          make_latest: true
+          body: |
+            ## AutoFlow ${{ steps.version.outputs.version }}
+
+            Android 自动化引擎，把「触发器 → 条件 → 动作」变成可靠运行在手机上的自动化流程。
+
+            ### 下载
+            - 下方 `app-debug.apk` 可直接安装（debug 签名）
+            - 支持 Android 8.0+（minSdk 26）
+
+            ### 本版本亮点
+            - 自适应轮询与后台省电调度
+            - 118 触发器 / 214 动作 / 88 约束
+            - 9 个实用内置模板 + 动作块 + 全局变量
+            - Material 3 商业级界面、品牌启动页与统一通知图标
+            - GitHub Actions 单元测试 + 模拟器冒烟测试
+
+            ### 说明
+            - 完整源码与文档：https://github.com/funny8kids/AutoFlow
+            - 这是独立实现项目，与 MacroDroid 无关联。
+          files: app/build/outputs/apk/debug/*.apk
 
       - name: Attach APK to release
         if: startsWith(github.ref, 'refs/tags/v')
