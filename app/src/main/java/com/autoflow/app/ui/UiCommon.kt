@@ -2,6 +2,7 @@ package com.autoflow.app.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,10 +31,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.autoflow.app.core.ItemSpec
 
-val CardShape = RoundedCornerShape(22.dp)
-val SmallShape = RoundedCornerShape(12.dp)
+val CardShape = RoundedCornerShape(24.dp)
+val SmallShape = RoundedCornerShape(14.dp)
 
 fun ItemSpec.summary(params: Map<String, String>): String {
     if (params.isEmpty()) return description
@@ -56,12 +63,13 @@ fun AccentDot(color: Color, modifier: Modifier = Modifier) {
 fun IconBadge(icon: ImageVector, tint: Color, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .size(42.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(tint.copy(alpha = 0.14f)),
+            .size(44.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(tint.copy(alpha = 0.14f))
+            .border(1.dp, tint.copy(alpha = 0.18f), RoundedCornerShape(15.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -75,8 +83,9 @@ fun SectionCard(
 ) {
     Card(
         shape = CardShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(18.dp)) {
@@ -106,9 +115,10 @@ fun SectionCard(
 fun StatChip(text: String, color: Color) {
     Box(
         Modifier
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(color.copy(alpha = 0.12f))
-            .padding(horizontal = 9.dp, vertical = 4.dp)
+            .border(1.dp, color.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
         Text(
             text,
@@ -122,7 +132,12 @@ fun StatChip(text: String, color: Color) {
 @Composable
 fun EmptyHint(text: String) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 14.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(vertical = 14.dp),
         horizontalArrangement = Arrangement.Center,
     ) {
         Text(
@@ -130,5 +145,19 @@ fun EmptyHint(text: String) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** 每次页面回到前台（ON_RESUME）时执行，用于刷新从系统设置返回后的权限状态。 */
+@Composable
+fun OnResumeEffect(key: Any? = Unit, block: () -> Unit) {
+    val owner = LocalLifecycleOwner.current
+    val latestBlock by rememberUpdatedState(block)
+    DisposableEffect(owner, key) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) latestBlock()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
     }
 }

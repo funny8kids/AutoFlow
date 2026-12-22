@@ -4,18 +4,27 @@ import android.app.AppOpsManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.Process
 import androidx.core.content.ContextCompat
 import com.autoflow.app.AutoFlowApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * 前台服务：保活进程 + 轮询前台应用（应用切换触发器）。
@@ -23,21 +32,135 @@ import com.autoflow.app.AutoFlowApp
 class AutoFlowService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var lastForeground: String? = null
     private var lastMusic = false
+    private var weatherInFlight = false
+    private var airInFlight = false
+    private var calendarInFlight = false
+    private var lastLocationOn: Boolean? = null
+    private var lastDndOn: Boolean? = null
+    private var lastRoaming: Boolean? = null
+    private var lastA11y: Boolean? = null
 
+    private var highFreqLastPoll = 0L
+    private var calendarLastPoll = 0L
+    private var dataLastPoll = 0L
+    private var weatherLastPoll = 0L
+    private var airLastPoll = 0L
+    private var sysStateLastPoll = 0L
+    private var roamingLastPoll = 0L
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // 亮屏立即恢复高频轮询；灭屏后由自适应调度自动降频。
+            wakePoller()
+        }
+    }
+
+    /**
+     * 自适应轮询：只有真正启用了对应触发器的能力才会被调度。
+     * 原来固定每 3 秒唤醒并执行 8 个 poll，灭屏/空闲时耗电明显；
+     * 现在按各触发器所需频率取最近到期时间，亮屏前台轮询 3s，灭屏降到 60s 以上。
+     */
     private val poller = object : Runnable {
         override fun run() {
-            runCatching { pollForeground() }
-            runCatching { pollMusic() }
-            runCatching { pollCalendar() }
-            runCatching { pollDataUsed() }
-            runCatching { pollWeather() }
-            runCatching { pollAirQuality() }
-            runCatching { pollSystemStates() }
-            runCatching { pollRoaming() }
-            handler.postDelayed(this, 3000)
+            val app = runCatching { AutoFlowApp.app() }.getOrNull()
+            if (app == null) {
+                handler.postDelayed(this, 30_000L)
+                return
+            }
+            val types = app.store.macros.value.asSequence()
+                .filter { it.enabled && !it.isBlock }
+                .flatMap { it.triggers.asSequence() }
+                .map { it.type }
+                .toHashSet()
+            fun active(vararg names: String) = names.any { it in types }
+
+            val now = System.currentTimeMillis()
+            val screenOn = runCatching {
+                getSystemService(PowerManager::class.java)?.isInteractive != false
+            }.getOrDefault(true)
+            var nextAt = Long.MAX_VALUE
+
+            fun runIfDue(
+                enabled: Boolean,
+                intervalMs: Long,
+                last: Long,
+                block: () -> Unit,
+            ): Long {
+                if (!enabled) return Long.MAX_VALUE
+                val dueAt = if (last == 0L) now else last + intervalMs
+                if (now >= dueAt) {
+                    runCatching(block)
+                    return now + intervalMs
+                }
+                return dueAt
+            }
+
+            val highFreq = active(
+                "appForeground", "appLeftForeground", "musicActive", "mediaPlaybackChanged",
+            )
+            if (highFreq && screenOn) {
+                nextAt = minOf(nextAt, runIfDue(true, 3_000L, highFreqLastPoll) {
+                    pollForeground()
+                    pollMusic()
+                })
+                if (highFreqLastPoll == 0L || now - highFreqLastPoll >= 3_000L) highFreqLastPoll = now
+            } else if (highFreq) {
+                // 灭屏时不做 3 秒级前台应用/音乐轮询，屏幕亮起由 screenReceiver 立即唤醒。
+                nextAt = minOf(nextAt, now + 60_000L)
+            }
+
+            val calendarActive = active("calendarEvent")
+            nextAt = minOf(nextAt, runIfDue(calendarActive, 30_000L, calendarLastPoll) { pollCalendar() })
+            if (calendarActive && (calendarLastPoll == 0L || now - calendarLastPoll >= 30_000L)) {
+                calendarLastPoll = now
+            }
+
+            val dataActive = active("dataUsed")
+            nextAt = minOf(nextAt, runIfDue(dataActive, 300_000L, dataLastPoll) { pollDataUsed() })
+            if (dataActive && (dataLastPoll == 0L || now - dataLastPoll >= 300_000L)) dataLastPoll = now
+
+            val weatherActive = active("weatherChange", "weatherRain", "uvIndexHigh")
+            nextAt = minOf(nextAt, runIfDue(weatherActive, 900_000L, weatherLastPoll) { pollWeather() })
+            if (weatherActive && (weatherLastPoll == 0L || now - weatherLastPoll >= 900_000L)) {
+                weatherLastPoll = now
+            }
+
+            val airActive = active("airQuality")
+            nextAt = minOf(nextAt, runIfDue(airActive, 1_800_000L, airLastPoll) { pollAirQuality() })
+            if (airActive && (airLastPoll == 0L || now - airLastPoll >= 1_800_000L)) airLastPoll = now
+
+            val systemActive = active("locationServiceChange", "dndChange", "accessibilityStateChanged")
+            nextAt = minOf(nextAt, runIfDue(systemActive, 30_000L, sysStateLastPoll) { pollSystemStates() })
+            if (systemActive && (sysStateLastPoll == 0L || now - sysStateLastPoll >= 30_000L)) {
+                sysStateLastPoll = now
+            }
+
+            val roamingActive = active("roamingChanged")
+            nextAt = minOf(nextAt, runIfDue(roamingActive, 30_000L, roamingLastPoll) { pollRoaming() })
+            if (roamingActive && (roamingLastPoll == 0L || now - roamingLastPoll >= 30_000L)) {
+                roamingLastPoll = now
+            }
+            if (nextAt == Long.MAX_VALUE) nextAt = now + 300_000L
+
+            val maxSleep = when {
+                highFreq && screenOn -> 3_000L
+                highFreq || calendarActive || systemActive || roamingActive -> 60_000L
+                dataActive -> 300_000L
+                weatherActive -> 900_000L
+                airActive -> 1_800_000L
+                else -> 300_000L
+            }
+            val delay = (nextAt - now).coerceIn(250L, maxSleep)
+            handler.postDelayed(this, delay)
         }
+    }
+
+    private fun wakePoller() {
+        handler.removeCallbacks(poller)
+        handler.post(poller)
     }
 
     override fun onCreate() {
@@ -47,7 +170,23 @@ class AutoFlowService : Service() {
             stopSelf()
             return
         }
-        handler.post(poller)
+        registerScreenReceiver()
+        wakePoller()
+    }
+
+    private fun registerScreenReceiver() {
+        runCatching {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(screenReceiver, filter)
+            }
+        }
     }
 
     /** 前台服务启动在 Android 12+ 可能被系统拒绝，失败时安静退出而不是崩溃。 */
@@ -66,11 +205,14 @@ class AutoFlowService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        wakePoller()
         return START_STICKY
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(poller)
+        runCatching { unregisterReceiver(screenReceiver) }
+        ioScope.cancel()
         super.onDestroy()
     }
 
@@ -80,7 +222,10 @@ class AutoFlowService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_SERVICE, "AutoFlow 后台服务", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_SERVICE, "AutoFlow 后台服务", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "保持自动化触发器在后台运行"
+                    setShowBadge(false)
+                }
             )
         }
     }
@@ -99,7 +244,7 @@ class AutoFlowService : Service() {
     private fun pollForeground() {
         val app = runCatching { AutoFlowApp.app() }.getOrNull() ?: return
         val watched = app.store.macros.value.any { m ->
-            m.enabled && m.triggers.any { it.type == "appForeground" }
+            m.enabled && m.triggers.any { it.type == "appForeground" || it.type == "appLeftForeground" }
         }
         if (!watched || !hasUsageAccess()) return
 
@@ -125,54 +270,48 @@ class AutoFlowService : Service() {
         }
     }
 
-    private var calendarLastPoll = 0L
-    private var dataLastPoll = 0L
-    private var weatherLastPoll = 0L
-    private var lastWeatherTemp: Double? = null
-    private var lastWeatherKey = ""
-    private var airLastPoll = 0L
-    private var sysStateLastPoll = 0L
-    private var lastLocationOn: Boolean? = null
-    private var lastDndOn: Boolean? = null
-    private var lastRoaming: Boolean? = null
-    private var lastA11y: Boolean? = null
-
     private fun pollCalendar() {
         val now = System.currentTimeMillis()
-        if (now - calendarLastPoll < 30_000) return
-        calendarLastPoll = now
+        if (calendarInFlight) return
         val app = runCatching { AutoFlowApp.app() }.getOrNull() ?: return
-        val watched = app.store.macros.value.any { m ->
-            m.enabled && m.triggers.any { it.type == "calendarEvent" }
-        }
-        if (!watched) return
+        val calendarTriggers = app.store.macros.value
+            .filter { it.enabled && !it.isBlock }
+            .flatMap { it.triggers }
+            .filter { it.type == "calendarEvent" }
+        if (calendarTriggers.isEmpty()) return
         if (checkSelfPermission(android.Manifest.permission.READ_CALENDAR) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED
         ) return
-
-        runCatching {
-            val end = now + 5 * 60_000L
-            val uri = android.provider.CalendarContract.Instances.CONTENT_URI.buildUpon()
-                .appendPath(now.toString())
-                .appendPath(end.toString())
-                .build()
-            val projection = arrayOf(
-                android.provider.CalendarContract.Instances.EVENT_ID,
-                android.provider.CalendarContract.Instances.BEGIN,
-            )
-            contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    app.triggers.onCalendarEvent(cursor.getLong(0), cursor.getLong(1))
+        val maxAheadMinutes = calendarTriggers.maxOfOrNull {
+            (it.params["minutes"]?.toIntOrNull() ?: 0).coerceIn(0, 7 * 24 * 60)
+        } ?: 0
+        val windowEnd = now + maxOf(5, maxAheadMinutes + 2) * 60_000L
+        calendarInFlight = true
+        ioScope.launch {
+            try {
+                val uri = android.provider.CalendarContract.Instances.CONTENT_URI.buildUpon()
+                    .appendPath(now.toString())
+                    .appendPath(windowEnd.toString())
+                    .build()
+                val projection = arrayOf(
+                    android.provider.CalendarContract.Instances.EVENT_ID,
+                    android.provider.CalendarContract.Instances.BEGIN,
+                )
+                contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        app.triggers.onCalendarEvent(cursor.getLong(0), cursor.getLong(1))
+                    }
                 }
+            } catch (_: Throwable) {
+                // 权限被撤回或日历提供者异常：下个轮询周期再试。
+            } finally {
+                calendarInFlight = false
             }
         }
     }
 
     /** 流量累计（自开机，TrafficStats），5 分钟一次。 */
     private fun pollDataUsed() {
-        val now = System.currentTimeMillis()
-        if (now - dataLastPoll < 5 * 60_000L) return
-        dataLastPoll = now
         val app = runCatching { AutoFlowApp.app() }.getOrNull() ?: return
         val watched = app.store.macros.value.any { m ->
             m.enabled && m.triggers.any { it.type == "dataUsed" }
@@ -185,79 +324,95 @@ class AutoFlowService : Service() {
     }
 
     /** 天气轮询（Open-Meteo 免费 API），15 分钟一次；坐标取第一个宏的参数。 */
+    /**
+     * 天气轮询（Open-Meteo 免费 API），15 分钟一次。
+     * 支持多个不同坐标的宏；网络请求放在 IO 线程，绝不阻塞主线程。
+     */
     private fun pollWeather() {
-        val now = System.currentTimeMillis()
-        if (now - weatherLastPoll < 15 * 60_000L) return
-        weatherLastPoll = now
+        if (weatherInFlight) return
         val app = runCatching { AutoFlowApp.app() }.getOrNull() ?: return
-        val macro = app.store.macros.value.firstOrNull { m ->
-            m.enabled && m.triggers.any { it.type == "weatherChange" }
-        } ?: return
-        val t = macro.triggers.first { it.type == "weatherChange" }
-        val lat = t.params["lat"]?.toDoubleOrNull()
-        val lon = t.params["lon"]?.toDoubleOrNull()
-        if (lat == null || lon == null) return
-        val key = "$lat,$lon"
-        runCatching {
-            val url = java.net.URL(
-                "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,precipitation,uv_index",
-            )
-            val conn = url.openConnection() as java.net.HttpURLConnection
-            conn.connectTimeout = 10_000
-            conn.readTimeout = 10_000
-            val text = conn.inputStream.use { it.readBytes().decodeToString() }
-            conn.disconnect()
-            val current = org.json.JSONObject(text).getJSONObject("current")
-            val temp = current.getDouble("temperature_2m")
-            val precip = current.optDouble("precipitation", 0.0)
-            val uv = current.optDouble("uv_index", 0.0)
-            val previous = if (key == lastWeatherKey) lastWeatherTemp else null
-            if (previous != null) {
-                app.triggers.onWeatherChange(temp, previous)
+        val coords = app.store.macros.value
+            .filter { it.enabled && !it.isBlock }
+            .flatMap { it.triggers }
+            .filter { it.type == "weatherChange" || it.type == "weatherRain" || it.type == "uvIndexHigh" }
+            .mapNotNull { t ->
+                val lat = t.params["lat"]?.toDoubleOrNull() ?: return@mapNotNull null
+                val lon = t.params["lon"]?.toDoubleOrNull() ?: return@mapNotNull null
+                lat to lon
             }
-            app.triggers.onWeatherPrecip(precip)
-            app.triggers.onUvIndex(uv)
-            lastWeatherTemp = temp
-            lastWeatherKey = key
-        }.onFailure { app.logs.warn("AutoFlowService", "天气拉取失败: ${it.message}") }
+            .distinct()
+        if (coords.isEmpty()) return
+        weatherInFlight = true
+        ioScope.launch {
+            try {
+                coords.forEach { (lat, lon) ->
+                    runCatching {
+                        val url = java.net.URL(
+                            "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,precipitation,uv_index",
+                        )
+                        val conn = url.openConnection() as java.net.HttpURLConnection
+                        conn.connectTimeout = 10_000
+                        conn.readTimeout = 10_000
+                        val text = conn.inputStream.use { it.readBytes().decodeToString() }
+                        conn.disconnect()
+                        val current = org.json.JSONObject(text).getJSONObject("current")
+                        val temp = current.getDouble("temperature_2m")
+                        val precip = current.optDouble("precipitation", 0.0)
+                        val uv = current.optDouble("uv_index", 0.0)
+                        app.triggers.onWeatherObservation(lat, lon, temp, precip, uv)
+                    }.onFailure { app.logs.warn("AutoFlowService", "天气拉取失败($lat,$lon): ${it.message}") }
+                }
+            } finally {
+                weatherInFlight = false
+            }
+        }
     }
 
-    /** 空气质量轮询（Open-Meteo air-quality），30 分钟一次。 */
+    /** 空气质量轮询（Open-Meteo air-quality），30 分钟一次；按坐标分组并放到 IO 线程。 */
     private fun pollAirQuality() {
-        val now = System.currentTimeMillis()
-        if (now - airLastPoll < 30 * 60_000L) return
-        airLastPoll = now
+        if (airInFlight) return
         val app = runCatching { AutoFlowApp.app() }.getOrNull() ?: return
-        val macro = app.store.macros.value.firstOrNull { m ->
-            m.enabled && m.triggers.any { it.type == "airQuality" }
-        } ?: return
-        val t = macro.triggers.first { it.type == "airQuality" }
-        val lat = t.params["lat"]?.toDoubleOrNull()
-        val lon = t.params["lon"]?.toDoubleOrNull()
-        if (lat == null || lon == null) return
-        runCatching {
-            val conn = java.net.URL(
-                "https://api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon&current=us_aqi",
-            ).openConnection() as java.net.HttpURLConnection
-            conn.connectTimeout = 10_000
-            conn.readTimeout = 10_000
-            val text = conn.inputStream.use { it.readBytes().decodeToString() }
-            conn.disconnect()
-            val aqi = org.json.JSONObject(text).getJSONObject("current").getInt("us_aqi")
-            app.triggers.onAirQuality(aqi)
-        }.onFailure { app.logs.warn("AutoFlowService", "空气质量拉取失败: ${it.message}") }
+        val coords = app.store.macros.value
+            .filter { it.enabled && !it.isBlock }
+            .flatMap { it.triggers }
+            .filter { it.type == "airQuality" }
+            .mapNotNull { t ->
+                val lat = t.params["lat"]?.toDoubleOrNull() ?: return@mapNotNull null
+                val lon = t.params["lon"]?.toDoubleOrNull() ?: return@mapNotNull null
+                lat to lon
+            }
+            .distinct()
+        if (coords.isEmpty()) return
+        airInFlight = true
+        ioScope.launch {
+            try {
+                coords.forEach { (lat, lon) ->
+                    runCatching {
+                        val conn = java.net.URL(
+                            "https://api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon&current=us_aqi",
+                        ).openConnection() as java.net.HttpURLConnection
+                        conn.connectTimeout = 10_000
+                        conn.readTimeout = 10_000
+                        val text = conn.inputStream.use { it.readBytes().decodeToString() }
+                        conn.disconnect()
+                        val aqi = org.json.JSONObject(text).getJSONObject("current").getInt("us_aqi")
+                        app.triggers.onAirQualityObservation(lat, lon, aqi)
+                    }.onFailure { app.logs.warn("AutoFlowService", "空气质量拉取失败($lat,$lon): ${it.message}") }
+                }
+            } finally {
+                airInFlight = false
+            }
+        }
     }
 
-    /** 定位服务 / 勿扰模式状态轮询，30 秒一次，变化时分发。 */
+    /** 定位服务 / 勿扰模式 / 无障碍状态检查，由自适应调度每 30 秒调用。 */
     private fun pollSystemStates() {
-        val now = System.currentTimeMillis()
-        if (now - sysStateLastPoll < 30_000L) return
-        sysStateLastPoll = now
         val app = runCatching { AutoFlowApp.app() }.getOrNull() ?: return
         val macros = app.store.macros.value.filter { it.enabled }
         val watchedLoc = macros.any { m -> m.triggers.any { it.type == "locationServiceChange" } }
         val watchedDnd = macros.any { m -> m.triggers.any { it.type == "dndChange" } }
-        if (!watchedLoc && !watchedDnd) return
+        val watchedA11y = macros.any { m -> m.triggers.any { it.type == "accessibilityStateChanged" } }
+        if (!watchedLoc && !watchedDnd && !watchedA11y) return
 
         if (watchedLoc) {
             runCatching {
@@ -297,10 +452,8 @@ class AutoFlowService : Service() {
         }
     }
 
-    /** 漫游状态轮询，30 秒一次，变化时分发。 */
+    /** 漫游状态检查，由自适应调度每 30 秒调用。 */
     private fun pollRoaming() {
-        val now = System.currentTimeMillis()
-        if (now - sysStateLastPoll < 30_000L) return
         val app = runCatching { AutoFlowApp.app() }.getOrNull() ?: return
         val watched = app.store.macros.value.any { m ->
             m.enabled && m.triggers.any { it.type == "roamingChanged" }
@@ -318,7 +471,7 @@ class AutoFlowService : Service() {
     private fun pollMusic() {
         val app = runCatching { AutoFlowApp.app() }.getOrNull() ?: return
         val watched = app.store.macros.value.any { m ->
-            m.enabled && m.triggers.any { it.type == "musicActive" }
+            m.enabled && m.triggers.any { it.type == "musicActive" || it.type == "mediaPlaybackChanged" }
         }
         if (!watched) return
         val am = getSystemService(android.media.AudioManager::class.java) ?: return
@@ -333,19 +486,33 @@ class AutoFlowService : Service() {
             AutoFlowApp.app().store.macros.value.count { it.enabled && !it.isBlock }
         }.getOrDefault(0)
 
+        val openApp = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, com.autoflow.app.MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_SERVICE)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
-        return builder
-            .setSmallIcon(android.R.drawable.ic_menu_manage)
+        builder
+            .setSmallIcon(com.autoflow.app.R.drawable.ic_notification)
             .setContentTitle("AutoFlow 正在后台运行")
-            .setContentText("$enabled 个宏已启用，触发器保持监听")
+            .setContentText("$enabled 个宏已启用 · 自适应轮询守护中")
+            .setContentIntent(openApp)
+            .setShowWhen(false)
             .setOngoing(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
             .setPriority(Notification.PRIORITY_LOW)
-            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        return builder.build()
     }
 
     companion object {
@@ -353,16 +520,14 @@ class AutoFlowService : Service() {
         private const val NOTIF_ID = 1001
 
         fun start(context: Context) {
-            // Android 13+ 未授予通知权限时不启动前台服务，避免无通知导致的异常
-            if (Build.VERSION.SDK_INT >= 33 &&
-                ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-            ) {
-                return
-            }
+            // Android 13+ 未授予通知权限时，前台服务仍可运行（通知栏不展示，任务管理器可见）；
+            // 不能因此放弃启动，否则应用切换/音乐/天气等轮询触发器会全部失效。
             runCatching {
                 ContextCompat.startForegroundService(context, Intent(context, AutoFlowService::class.java))
             }
         }
+
+        /** 宏配置变化后唤醒调度器，让新启用的轮询触发器立即生效。 */
+        fun wake(context: Context) = start(context)
     }
 }

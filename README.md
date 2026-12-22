@@ -10,7 +10,7 @@
 [![minSdk](https://img.shields.io/badge/minSdk-26-3DDC84?logo=android&logoColor=white)](https://developer.android.com/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**100 个触发器 · 161 个动作 · 64 个约束 · AI 生成宏与模板**
+**118 个触发器 · 214 个动作 · 88 个约束 · AI 生成宏与模板**
 
 </div>
 
@@ -32,7 +32,7 @@ AutoFlow 是一个 Android 自动化工具：用「**触发器 + 条件 + 动作
 
 ## 🚀 功能一览
 
-### 触发器（100）
+### 触发器（118）
 
 | 分类 | 能力 |
 |---|---|
@@ -46,11 +46,11 @@ AutoFlow 是一个 Android 自动化工具：用「**触发器 + 条件 + 动作
 | 通信 | 短信接收/发送、通话状态、SIM 状态 |
 | 通用 | **自定义广播**：填任意 Action 即可监听 |
 
-### 动作（161）
+### 动作（214）
 
 界面 · 设备控制 · 网络 · 变量 · 文本处理 · 文件 · 应用 · UI 交互（无障碍）· 流程控制 · **动作块** · Root/Shell 特权
 
-### 约束（64）
+### 约束（88）
 
 时间/星期/日期 · 电量/充电/温度 · 网络/WiFi · 屏幕/锁屏/横竖屏 · 音量/亮度 · 存储/内存 · 前台应用 · 权限可用性（Root/Shizuku/通知使用权）
 
@@ -68,8 +68,9 @@ AutoFlow 是一个 Android 自动化工具：用「**触发器 + 条件 + 动作
 - 💾 AES-GCM 加密备份（PBKDF2 派生密钥）
 - 🖼️ 桌面小组件 + 应用内快捷面板
 - 🔍 分类与搜索
-- ⚡ 前台服务保活，开机自恢复
+- ⚡ 前台服务保活，开机自恢复；自适应轮询按需唤醒（亮屏高频 / 灭屏降频 / 无触发器休眠）
 - 🧠 变量系统：局部/全局、字典/数组、魔法文本 `{v=名}` / `{lv=名}`
+- 🎨 商业级 Material 3 界面：完整色板/形状/字体规范、品牌启动页、沉浸式状态栏与统一通知图标
 
 ## 📦 下载 / 构建
 
@@ -95,10 +96,11 @@ CI 在打包前先跑 JVM 测试（Robolectric），失败即阻断发布：
 
 | 测试 | 覆盖 |
 |---|---|
-| `StartupTest` | Application 初始化、MainActivity 启动（Compose 组合） |
-| `UiSmokeTest` | 宏编辑器 / 快捷面板 / 动作块 / 全局变量 / 备份 / 设置 / AI 页面渲染 |
+| `StartupTest` | Application 初始化、MainActivity 启动、首页 Dashboard 渲染 |
+| `UiSmokeTest` | 宏编辑器 / 快捷面板 / 动作块 / 全局变量 / 备份 / 设置 / AI / 模板 / 引导 / 连点器页面渲染 |
 | `EngineTest` | if、loop、breakLoop、变量读写 |
-| `RegistrySanityTest` | 100+161+64 条目的 type 唯一、名称非空、参数键不重复 |
+| `RegistrySanityTest` | 118+214+88 条目的 type 唯一、名称非空、参数键不重复 |
+| `TemplatesSanityTest` | 内置模板引用的触发器/动作/约束与参数键全部存在 |
 
 ```bash
 ./gradlew testDebugUnitTest
@@ -110,7 +112,7 @@ CI 在打包前先跑 JVM 测试（Robolectric），失败即阻断发布：
 app/src/main/java/com/autoflow/app/
 ├── core/
 │   ├── Model.kt          Macro / TriggerSpec / ActionSpec / ConstraintSpec / Variable
-│   ├── Registry.kt       83+131+50 的元数据注册表（驱动全部 UI 与 AI 提示词）
+│   ├── Registry.kt       118+214+88 的元数据注册表（驱动全部 UI 与 AI 提示词）
 │   ├── MacroEngine.kt    执行引擎：控制流跳转、动作块递归、守卫
 │   ├── MacroStore.kt     一宏一 JSON + 原子写（.new → rename → .backup）
 │   ├── VarStore.kt       全局变量持久化
@@ -118,7 +120,7 @@ app/src/main/java/com/autoflow/app/
 │   ├── Capability.kt     能力分级模型
 │   └── ai/               AiSettings · DeepSeekClient
 ├── platform/
-│   ├── ActionExecutors.kt        131 动作 + 50 约束
+│   ├── ActionExecutors.kt        214 动作 + 88 约束
 │   ├── TriggerManager.kt         触发器调度（广播/闹钟/传感器/观察者）
 │   ├── AutoFlowService.kt        前台服务（保活 + 前台应用/音乐/WiFi 轮询）
 │   ├── AutoAccessibilityService.kt  UI 交互（点击/滑动/输入/读屏）
@@ -152,9 +154,9 @@ app/src/main/java/com/autoflow/app/
 - [x] v2.0 覆盖度 71/109/38
 - [x] v2.1 覆盖度 83/131/50
 - [x] v2.2 覆盖度 93/146/58
-- [x] **v2.3 覆盖度 100/161/64（启动崩溃修复 + 固定签名）**
-- [ ] v2.3 触发器补到 100+（日历、通知点击、蓝牙扫描）
-- [ ] v2.3 动作补到 160+（通知样式、图片处理、剪贴板历史）
+- [x] v2.3 覆盖度 100/161/64（启动崩溃修复 + 固定签名）
+- [x] v2.27.0 覆盖度 118/214/88（触发链路可靠性 + 模板精简）
+- [x] v2.28.0 自适应轮询省电 + 商业级 UI 质感 + 通知/启动页精修
 - [ ] v3.0 模板市场 / 宏分享 / 多设备同步
 
 ## ⚠️ 说明

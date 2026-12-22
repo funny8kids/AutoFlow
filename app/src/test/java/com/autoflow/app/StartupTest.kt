@@ -30,4 +30,18 @@ class StartupTest {
             scenario.onActivity { }
         }
     }
+
+    @Test
+    fun mainActivityLaunchesIntoDashboard() {
+        val app = ApplicationProvider.getApplicationContext<AutoFlowApp>()
+        app.getSharedPreferences(AutoFlowApp.PREFS, android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("onboarding_done", true)
+            .commit()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertNotNull(activity)
+            }
+        }
+    }
 }

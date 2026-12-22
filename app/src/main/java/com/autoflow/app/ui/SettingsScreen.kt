@@ -124,7 +124,7 @@ fun SettingsScreen(
             val context = LocalContext.current
             // ---- 外观 ----
             Text("外观", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Card(shape = CardShape, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("深色模式", style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -155,7 +155,7 @@ fun SettingsScreen(
 
             // ---- 数据 ----
             Text("数据", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Card(shape = CardShape, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(Modifier.fillMaxWidth()) {
                     Row(
                         Modifier.fillMaxWidth().clickable { onOpenBackup() }.padding(14.dp),
@@ -177,12 +177,14 @@ fun SettingsScreen(
             // ---- 权限 ----
             Text("权限与保活", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-            val a11yOn = remember {
+            var permissionTick by remember { mutableStateOf(0) }
+            OnResumeEffect { permissionTick++ }
+            val a11yOn = remember(permissionTick) {
                 AutoAccessibilityService.isConnected() || AutoAccessibilityService.isEnabled(context)
             }
             var caps by remember { mutableStateOf(CapabilityState()) }
             var shizukuGranted by remember { mutableStateOf(ShizukuShell.hasPermission()) }
-            LaunchedEffect(Unit) {
+            LaunchedEffect(permissionTick) {
                 caps = CapabilityState(
                     accessibility = a11yOn,
                     notificationListener = CapabilityDetector.notificationListenerEnabled(context),
@@ -193,7 +195,7 @@ fun SettingsScreen(
             }
             Card(
                 shape = CardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -225,7 +227,54 @@ fun SettingsScreen(
 
             Card(
                 shape = CardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("系统权限快捷入口", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "静音模式切换需要「勿扰权限」；精准定时建议允许「闹钟和提醒」。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                        ) { Text("通知使用权") }
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                        ) { Text("勿扰权限") }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                        data = android.net.Uri.parse("package:${context.packageName}")
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                    ) { Text("允许精准定时（Android 12+）") }
+                }
+            }
+
+            Card(
+                shape = CardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 Column(Modifier.padding(16.dp)) {
                     Text("接 DeepSeek 官方 API", style = MaterialTheme.typography.titleMedium)
@@ -240,7 +289,7 @@ fun SettingsScreen(
 
             Card(
                 shape = CardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -287,7 +336,7 @@ fun SettingsScreen(
 
             Card(
                 shape = CardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 Column(Modifier.padding(16.dp)) {
                     Text("备份与恢复", style = MaterialTheme.typography.titleMedium)
@@ -370,6 +419,15 @@ fun SettingsScreen(
             if (saved) {
                 StatChip("已保存", Brand.Secondary)
             }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "AutoFlow v" + runCatching {
+                    context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                }.getOrNull().orEmpty().ifBlank { "2.27.0" } + " · 本地优先的自动化引擎",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            )
         }
     }
 }

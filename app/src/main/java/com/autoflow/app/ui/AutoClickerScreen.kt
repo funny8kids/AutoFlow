@@ -101,6 +101,8 @@ fun AutoClickerScreen(onBack: () -> Unit) {
         refreshPermissions()
     }
 
+    OnResumeEffect { refreshPermissions() }
+
     val phaseText = when (phase) {
         ClickerPhase.RUNNING -> "运行中"
         ClickerPhase.STOPPED -> "已停止"
@@ -131,7 +133,7 @@ fun AutoClickerScreen(onBack: () -> Unit) {
         ) {
             Card(
                 shape = CardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -186,7 +188,7 @@ fun AutoClickerScreen(onBack: () -> Unit) {
 
             Card(
                 shape = CardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -249,7 +251,7 @@ fun AutoClickerScreen(onBack: () -> Unit) {
 
             Card(
                 shape = CardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

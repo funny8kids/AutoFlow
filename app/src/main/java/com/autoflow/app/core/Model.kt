@@ -51,6 +51,10 @@ class RunContext(
     val triggerLabel: String = "手动运行",
     val locals: MutableMap<String, String> = macro.variables.associate { it.name to it.value }.toMutableMap(),
     val globals: MutableMap<String, String> = mutableMapOf(),
+    /** 手动测试/调试时可以运行已禁用的宏；由触发器启动时必须为 false。 */
+    val force: Boolean = false,
+    /** 当前嵌套调用链（含本宏），用于阻止宏互相调用形成死循环。 */
+    val callChain: List<String> = listOf(macro.id),
 ) {
     var cancelled: Boolean = false
 

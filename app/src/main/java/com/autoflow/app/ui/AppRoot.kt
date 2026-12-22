@@ -21,6 +21,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Home
@@ -90,6 +93,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.autoflow.app.core.LogEntry
@@ -161,6 +165,7 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
         when (screen) {
             is Route.Home -> HomeDashboard(
                 macros = macros,
+                blockCount = blocks.size,
                 runningCount = runningIds.size,
                 onAi = { vm.resetAiState(); route = Route.Ai },
                 onTemplates = { route = Route.Templates },
@@ -168,6 +173,9 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
                 onBlocks = { route = Route.Blocks },
                 onGlobals = { route = Route.Globals },
                 onLogs = { route = Route.Logs },
+                onClicker = { route = Route.Clicker },
+                onBackup = { route = Route.Backup },
+                onSettings = { route = Route.Settings },
                 onCreate = { route = Route.Edit(vm.newMacro()) },
             )
             is Route.List -> MacroListScreen(
@@ -269,7 +277,7 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
     }
     }
     if (route is Route.Home || route is Route.List || route is Route.Templates ||
-        route is Route.Settings || route is Route.Clicker
+        route is Route.Settings
     ) {
         BottomNavBar(
             current = route,
@@ -282,44 +290,55 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
 
 @Composable
 private fun BottomNavBar(current: Route, onSelect: (Route) -> Unit) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+    ) {
         NavigationBarItem(
             selected = current is Route.Home,
             onClick = { onSelect(Route.Home) },
             icon = { Icon(Icons.Default.Home, contentDescription = null) },
             label = { Text("首页") },
+            colors = navItemColors(),
         )
         NavigationBarItem(
             selected = current is Route.List,
             onClick = { onSelect(Route.List) },
             icon = { Icon(Icons.Default.Bolt, contentDescription = null) },
             label = { Text("宏") },
+            colors = navItemColors(),
         )
         NavigationBarItem(
             selected = current is Route.Templates,
             onClick = { onSelect(Route.Templates) },
             icon = { Icon(Icons.Default.Star, contentDescription = null) },
             label = { Text("模板") },
+            colors = navItemColors(),
         )
         NavigationBarItem(
             selected = current is Route.Settings,
             onClick = { onSelect(Route.Settings) },
             icon = { Icon(Icons.Default.Settings, contentDescription = null) },
             label = { Text("设置") },
-        )
-        NavigationBarItem(
-            selected = current is Route.Clicker,
-            onClick = { onSelect(Route.Clicker) },
-            icon = { Icon(Icons.Default.TouchApp, contentDescription = null) },
-            label = { Text("连点器") },
+            colors = navItemColors(),
         )
     }
 }
+
+@Composable
+private fun navItemColors() = androidx.compose.material3.NavigationBarItemDefaults.colors(
+    selectedIconColor = Brand.Primary,
+    selectedTextColor = Brand.Primary,
+    indicatorColor = Brand.Primary.copy(alpha = 0.14f),
+    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeDashboard(
     macros: List<Macro>,
+    blockCount: Int,
     runningCount: Int,
     onAi: () -> Unit,
     onTemplates: () -> Unit,
@@ -327,30 +346,55 @@ private fun HomeDashboard(
     onBlocks: () -> Unit,
     onGlobals: () -> Unit,
     onLogs: () -> Unit,
+    onClicker: () -> Unit,
+    onBackup: () -> Unit,
+    onSettings: () -> Unit,
     onCreate: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val a11yOn = remember {
+        runCatching { com.autoflow.app.platform.AutoAccessibilityService.isEnabled(context) }.getOrDefault(false)
+    }
+    val notifOn = remember {
+        runCatching {
+            com.autoflow.app.core.CapabilityDetector.notificationListenerEnabled(context)
+        }.getOrDefault(false)
+    }
+    val enabledCount = macros.count { it.enabled }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text("AutoFlow", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            "让手机自己动起来",
+                            "AutoFlow",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            "自动化控制台",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                actions = {
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = "设置")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
             )
         },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
                 val wave = if (AnimationPolicy.infiniteAnimationsEnabled) {
@@ -360,29 +404,28 @@ private fun HomeDashboard(
                         animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing)),
                     )
                 } else {
-                    // 单测环境：固定相位，避免无限动画让 waitForIdle() 永不返回
                     remember { mutableStateOf(0f) }
                 }
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(172.dp)
-                        .clip(RoundedCornerShape(26.dp)),
+                        .height(188.dp)
+                        .clip(RoundedCornerShape(30.dp)),
                 ) {
                     Canvas(Modifier.fillMaxSize()) {
-                        drawRect(brush = Brush.verticalGradient(listOf(Color(0xFF171E3D), Color(0xFF0C1226))))
+                        drawRect(brush = Brush.verticalGradient(listOf(Color(0xFF182044), Color(0xFF090F22))))
                         drawRect(
                             Brush.radialGradient(
-                                listOf(Color(0x556C7CFF), Color(0x006C7CFF)),
-                                center = Offset(size.width * 0.22f, size.height * 0.08f),
-                                radius = size.width * 0.55f,
+                                listOf(Color(0x666C7CFF), Color(0x006C7CFF)),
+                                center = Offset(size.width * 0.18f, size.height * 0.04f),
+                                radius = size.width * 0.6f,
                             ),
                         )
                         drawRect(
                             Brush.radialGradient(
-                                listOf(Color(0x3D33E1C4), Color(0x0033E1C4)),
-                                center = Offset(size.width * 0.86f, size.height * 0.98f),
-                                radius = size.width * 0.5f,
+                                listOf(Color(0x4433E1C4), Color(0x0033E1C4)),
+                                center = Offset(size.width * 0.9f, size.height * 1.02f),
+                                radius = size.width * 0.55f,
                             ),
                         )
                         val step = 22f
@@ -390,11 +433,11 @@ private fun HomeDashboard(
                         while (x < size.width) {
                             var y = 12f
                             while (y < size.height) {
-                                val a = 0.05f + 0.15f *
+                                val a = 0.045f + 0.13f *
                                     (0.5f + 0.5f * kotlin.math.sin(x / 58f + y / 44f + wave.value))
                                 drawCircle(
                                     color = Color(0xFFBFC8FF).copy(alpha = a),
-                                    radius = 1.6f,
+                                    radius = 1.5f,
                                     center = Offset(x, y),
                                 )
                                 y += step
@@ -402,48 +445,202 @@ private fun HomeDashboard(
                             x += step
                         }
                     }
-                    Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 24.dp)) {
-                        Text(
-                            if (runningCount > 0) "$runningCount 个宏正在运行" else "一切就绪",
-                            color = Color.White,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "${macros.size} 个宏 · ${macros.count { it.enabled }} 个启用",
-                            color = Color.White.copy(alpha = 0.88f),
-                            style = MaterialTheme.typography.bodySmall,
+                    Column(
+                        Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        Modifier
+                                            .size(7.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(if (runningCount > 0) Brand.Primary else Brand.Secondary),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        if (runningCount > 0) "运行中" else "已就绪",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                "AUTOFLOW",
+                                color = Color.White.copy(alpha = 0.55f),
+                                style = MaterialTheme.typography.labelSmall,
+                                letterSpacing = 1.8.sp,
+                            )
+                        }
+                        Column {
+                            Text(
+                                if (runningCount > 0) "$runningCount 个宏正在运行" else "让手机自己动起来",
+                                color = Color.White,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                                HeroMetric(macros.size.toString(), "全部宏")
+                                HeroMetric(enabledCount.toString(), "已启用")
+                                HeroMetric(blockCount.toString(), "动作块")
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                DashboardSectionTitle("快捷操作", "常用自动化工具")
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HomeAction(
+                        Icons.Default.AutoAwesome, "AI 生成", "一句话创建自动化",
+                        Brand.Secondary, onAi, Modifier.weight(1f),
+                    )
+                    HomeAction(
+                        Icons.Default.Star, "模板库", "实用模板一键安装",
+                        Brand.Primary, onTemplates, Modifier.weight(1f),
+                    )
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HomeAction(
+                        Icons.Default.Bolt, "快捷面板", "常用宏一键运行",
+                        Brand.Primary, onQuick, Modifier.weight(1f),
+                    )
+                    HomeAction(
+                        Icons.Default.Repeat, "动作块", "复用可执行子流程",
+                        Brand.Tertiary, onBlocks, Modifier.weight(1f),
+                    )
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HomeAction(
+                        Icons.Default.Code, "全局变量", "跨宏共享数据",
+                        Brand.Secondary, onGlobals, Modifier.weight(1f),
+                    )
+                    HomeAction(
+                        Icons.Default.Star, "运行日志", "查看执行记录",
+                        Brand.Tertiary, onLogs, Modifier.weight(1f),
+                    )
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HomeAction(
+                        Icons.Default.TouchApp, "连点器", "悬浮球自动点击",
+                        Brand.Primary, onClicker, Modifier.weight(1f),
+                    )
+                    HomeAction(
+                        Icons.Default.Repeat, "备份与恢复", "加密导出与导入",
+                        Brand.Secondary, onBackup, Modifier.weight(1f),
+                    )
+                }
+            }
+
+            item {
+                Card(
+                    shape = CardShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth().clickable { onSettings() },
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("权限与后台状态", style = MaterialTheme.typography.titleSmall)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "确保触发器在后台稳定运行",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        StatusPill("无障碍", a11yOn)
+                        Spacer(Modifier.width(6.dp))
+                        StatusPill("通知", notifOn)
+                        Spacer(Modifier.width(2.dp))
+                        Icon(
+                            Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HomeAction(Icons.Default.AutoAwesome, "AI 生成", Brand.Secondary, onAi, Modifier.weight(1f))
-                    HomeAction(Icons.Default.Star, "模板库", Brand.Primary, onTemplates, Modifier.weight(1f))
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HomeAction(Icons.Default.Bolt, "快捷面板", Brand.Primary, onQuick, Modifier.weight(1f))
-                    HomeAction(Icons.Default.Repeat, "动作块", Brand.Tertiary, onBlocks, Modifier.weight(1f))
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HomeAction(Icons.Default.Code, "全局变量", Brand.Secondary, onGlobals, Modifier.weight(1f))
-                    HomeAction(Icons.Default.Star, "运行日志", Brand.Tertiary, onLogs, Modifier.weight(1f))
-                }
-            }
+
             item {
                 Button(
                     onClick = onCreate,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
                     shape = RoundedCornerShape(18.dp),
-                ) { Text("＋ 新建宏", style = MaterialTheme.typography.titleMedium) }
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("新建自动化宏", style = MaterialTheme.typography.titleMedium)
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun HeroMetric(value: String, label: String) {
+    Column {
+        Text(
+            value,
+            color = Color.White,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            label,
+            color = Color.White.copy(alpha = 0.68f),
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
+}
+
+@Composable
+private fun DashboardSectionTitle(title: String, subtitle: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 4.dp, start = 2.dp, end = 2.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 1.dp),
+        )
+    }
+}
+
+@Composable
+private fun StatusPill(label: String, ok: Boolean) {
+    val color = if (ok) Brand.Secondary else Brand.Tertiary
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        Text("$label ${if (ok) "✓" else "!"}", style = MaterialTheme.typography.labelSmall, color = color)
     }
 }
 
@@ -451,23 +648,38 @@ private fun HomeDashboard(
 private fun HomeAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
+    subtitle: String,
     tint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(
-        shape = CardShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-        modifier = modifier.clickable { onClick() },
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.clip(RoundedCornerShape(22.dp)).clickable { onClick() },
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding(vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(icon, contentDescription = null, tint = tint)
-            Spacer(Modifier.height(8.dp))
-            Text(label, style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(icon, tint)
+                Spacer(Modifier.weight(1f))
+                Icon(
+                    Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(label, style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -502,12 +714,12 @@ private fun MacroListScreen(
                 title = {
                     Column {
                         Text(
-                            "AutoFlow",
-                            style = MaterialTheme.typography.headlineMedium,
+                            "宏",
+                            style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            "让手机自己动起来",
+                            "管理全部自动化流程",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -519,9 +731,6 @@ private fun MacroListScreen(
                             Icon(Icons.Default.Close, contentDescription = "停止全部运行", tint = MaterialTheme.colorScheme.error)
                         }
                     }
-                    IconButton(onClick = onTemplates) {
-                        Icon(Icons.Default.Add, contentDescription = "模板库", tint = Brand.Primary)
-                    }
                     IconButton(onClick = onAi) {
                         Icon(Icons.Default.AutoAwesome, contentDescription = "AI 生成", tint = Brand.Secondary)
                     }
@@ -530,9 +739,6 @@ private fun MacroListScreen(
                     }
                     IconButton(onClick = onLogs) {
                         Icon(Icons.AutoMirrored.Filled.Article, contentDescription = "运行日志")
-                    }
-                    IconButton(onClick = onSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "设置")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -584,24 +790,40 @@ private fun MacroListScreen(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(26.dp))
-                            .background(Brush.linearGradient(listOf(Brand.Primary, Brand.Secondary)))
+                            .background(Brush.linearGradient(listOf(Color(0xFF1A2348), Color(0xFF0B1226))))
                             .padding(18.dp)
                     ) {
-                        Column {
-                            Text(
-                                "AutoFlow",
-                                color = Color.White,
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "${macros.size} 个宏 · ${macros.count { it.enabled }} 个启用" +
-                                    (if (runningIds.isNotEmpty()) " · ${runningIds.size} 运行中" else "") +
-                                    " · $blockCount 个动作块",
-                                color = Color.White.copy(alpha = 0.92f),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "自动化中心",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "${macros.size} 个宏 · ${macros.count { it.enabled }} 个启用" +
+                                        (if (runningIds.isNotEmpty()) " · ${runningIds.size} 运行中" else "") +
+                                        " · $blockCount 个动作块",
+                                    color = Color.White.copy(alpha = 0.76f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            Box(
+                                Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .background(Color.White.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Default.Bolt,
+                                    contentDescription = null,
+                                    tint = Brand.Secondary,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -609,8 +831,9 @@ private fun MacroListScreen(
                     Card(
                         shape = CardShape,
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                         ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth().clickable { onQuick() },
                     ) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -631,8 +854,8 @@ private fun MacroListScreen(
                 item {
                     Card(
                         shape = CardShape,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth().clickable { onBlocks() },
                     ) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -806,7 +1029,7 @@ private fun EmptyState(
                     Column {
                         Text("${Templates.all.size} 个内置模板", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "手电筒闪烁 · 睡前静音 · 到公司静音 …",
+                            Templates.all.take(3).joinToString(" · ") { it.name } + " 等",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -874,11 +1097,12 @@ private fun MacroCard(
     }
     Card(
         shape = CardShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = BorderStroke(
             if (running) 1.5.dp else 1.dp,
             if (running) Brand.Secondary.copy(alpha = pulse.value)
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+            else MaterialTheme.colorScheme.outlineVariant,
         ),
         modifier = Modifier.fillMaxWidth().combinedClickable(
             onClick = { onOpen(macro) },
@@ -887,7 +1111,10 @@ private fun MacroCard(
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(Icons.Default.Bolt, accent)
+                IconBadge(
+                    Registry.trigger(macro.triggers.firstOrNull()?.type.orEmpty())?.icon ?: Icons.Default.Bolt,
+                    accent,
+                )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -907,8 +1134,11 @@ private fun MacroCard(
                 Switch(checked = macro.enabled, onCheckedChange = { onToggle(macro, it) })
             }
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (running) StatChip("运行中", MaterialTheme.colorScheme.error)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (running) StatChip("运行中", Brand.Secondary)
                 StatChip("${macro.triggers.size} 触发器", accent)
                 StatChip("${macro.actions.size} 动作", Brand.Secondary)
                 if (macro.constraints.isNotEmpty()) StatChip("${macro.constraints.size} 条件", Brand.Tertiary)
@@ -959,9 +1189,6 @@ private fun MacroCard(
                             onClick = { menuOpen = false; onDelete(macro) },
                         )
                     }
-                }
-                IconButton(onClick = { onDelete(macro) }) {
-                    Icon(Icons.Default.Delete, contentDescription = "删除", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

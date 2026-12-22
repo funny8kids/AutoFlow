@@ -50,10 +50,15 @@ class AutoFlowApp : Application() {
         }
         createChannel()
         if (startupError == null) {
+            // 先同步载入宏与变量，确保 BOOT_COMPLETED / 系统广播到来时不会读到空列表。
+            runCatching {
+                kotlinx.coroutines.runBlocking {
+                    store.load()
+                    globals.load()
+                }
+            }
+            runCatching { triggers.refresh() }
             appScope.launch {
-                runCatching { store.load() }
-                runCatching { globals.load() }
-                runCatching { triggers.refresh() }
                 runCatching { com.autoflow.app.platform.QuickWidgetProvider.refresh(this@AutoFlowApp) }
             }
         }

@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -43,14 +44,16 @@ class MacroStore(private val context: Context) {
         _macros.value = list
     }
 
-    suspend fun upsert(macro: Macro) {
+    private val mutex = kotlinx.coroutines.sync.Mutex()
+
+    suspend fun upsert(macro: Macro) = mutex.withLock {
         val updated = macro.copy(modifiedAt = System.currentTimeMillis())
         _macros.value = _macros.value.filterNot { it.id == updated.id } + updated
         write(updated)
         if (!updated.enabled) onMacroDisabled?.invoke(updated)
     }
 
-    suspend fun delete(macro: Macro) {
+    suspend fun delete(macro: Macro) = mutex.withLock {
         onMacroRemoved?.invoke(macro)
         _macros.value = _macros.value.filterNot { it.id == macro.id }
         withContext(Dispatchers.IO) {

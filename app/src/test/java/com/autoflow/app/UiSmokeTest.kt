@@ -10,13 +10,16 @@ import com.autoflow.app.core.TriggerSpec
 import com.autoflow.app.core.Variable
 import com.autoflow.app.ui.AiScreen
 import com.autoflow.app.ui.AiState
+import com.autoflow.app.ui.AutoClickerScreen
 import com.autoflow.app.ui.AutoFlowTheme
 import com.autoflow.app.ui.BackupScreen
 import com.autoflow.app.ui.BlocksScreen
 import com.autoflow.app.ui.GlobalVarsScreen
 import com.autoflow.app.ui.MacroEditorScreen
+import com.autoflow.app.ui.OnboardingScreen
 import com.autoflow.app.ui.QuickPanelScreen
 import com.autoflow.app.ui.SettingsScreen
+import com.autoflow.app.ui.TemplatesScreen
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -156,6 +159,30 @@ class UiSmokeTest {
                     onReset = {},
                 )
             }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun templatesScreenRenders() {
+        compose.setContent {
+            AutoFlowTheme { TemplatesScreen(installedNames = emptySet(), onInstall = {}, onBack = {}) }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun onboardingScreenRenders() {
+        compose.setContent {
+            AutoFlowTheme { OnboardingScreen(installedNames = emptySet(), onInstallTemplate = {}, onDone = {}) }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun autoClickerScreenRenders() {
+        compose.setContent {
+            AutoFlowTheme { AutoClickerScreen(onBack = {}) }
         }
         compose.waitForIdle()
     }

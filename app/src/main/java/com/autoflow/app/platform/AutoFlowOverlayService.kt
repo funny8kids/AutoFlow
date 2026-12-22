@@ -360,7 +360,7 @@ class AutoFlowOverlayService : Service() {
             Notification.Builder(this)
         }
         return builder
-            .setSmallIcon(android.R.drawable.ic_menu_manage)
+            .setSmallIcon(com.autoflow.app.R.drawable.ic_notification)
             .setContentTitle("AutoFlow 连点器运行中")
             .setContentText("悬浮球可拖动，单击开始或停止，长按打开控制面板")
             .setOngoing(true)

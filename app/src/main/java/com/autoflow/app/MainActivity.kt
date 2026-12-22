@@ -100,10 +100,14 @@ class MainActivity : ComponentActivity() {
     private fun requestRuntimePermissions() {
         val wanted = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= 33) wanted += Manifest.permission.POST_NOTIFICATIONS
+        if (Build.VERSION.SDK_INT >= 31) wanted += Manifest.permission.BLUETOOTH_CONNECT
         wanted += Manifest.permission.RECEIVE_SMS
         wanted += Manifest.permission.READ_SMS
+        wanted += Manifest.permission.SEND_SMS
         wanted += Manifest.permission.READ_CALENDAR
+        wanted += Manifest.permission.WRITE_CALENDAR
         wanted += Manifest.permission.ACCESS_COARSE_LOCATION
+        wanted += Manifest.permission.ACCESS_FINE_LOCATION
         wanted += Manifest.permission.READ_CALL_LOG
         wanted += Manifest.permission.READ_CONTACTS
         wanted += Manifest.permission.READ_PHONE_STATE

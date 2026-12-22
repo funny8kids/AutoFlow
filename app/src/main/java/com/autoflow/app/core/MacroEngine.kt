@@ -27,11 +27,45 @@ class MacroEngine(private val app: AutoFlowApp) {
     val runningIds: kotlinx.coroutines.flow.StateFlow<Set<String>> = _runningIds
 
     fun run(macro: Macro, triggerLabel: String = "手动运行") {
-        launchTracked(macro, RunContext(macro, "manual", triggerLabel, globals = app.globals.snapshot().toMutableMap()))
+        launchTracked(
+            macro,
+            RunContext(
+                macro,
+                "manual",
+                triggerLabel,
+                globals = app.globals.snapshot().toMutableMap(),
+                force = true,
+            ),
+        )
     }
 
     fun runWith(macro: Macro, triggerType: String, triggerLabel: String) {
         launchTracked(macro, RunContext(macro, triggerType, triggerLabel, globals = app.globals.snapshot().toMutableMap()))
+    }
+
+    /**
+     * 由「调用其他宏」动作触发的嵌套运行：禁止环状调用（A→B→A），并限制总深度。
+     */
+    fun runFromMacro(macro: Macro, parent: RunContext, triggerLabel: String) {
+        if (macro.id in parent.callChain) {
+            app.logs.error(parent.macro.name, "检测到宏循环调用，已中止：${macro.name}")
+            return
+        }
+        if (parent.callChain.size >= 10) {
+            app.logs.error(parent.macro.name, "宏调用嵌套超过 10 层，已中止：${macro.name}")
+            return
+        }
+        launchTracked(
+            macro,
+            RunContext(
+                macro,
+                "nested",
+                triggerLabel,
+                globals = app.globals.snapshot().toMutableMap(),
+                force = false,
+                callChain = parent.callChain + macro.id,
+            ),
+        )
     }
 
     private fun launchTracked(macro: Macro, ctx: RunContext) {
@@ -71,7 +105,7 @@ class MacroEngine(private val app: AutoFlowApp) {
     fun isRunning(macroId: String): Boolean = running[macroId]?.isNotEmpty() == true
 
     suspend fun execute(macro: Macro, ctx: RunContext) = withContext(Dispatchers.Default) {
-        if (!macro.enabled) return@withContext
+        if (!macro.enabled && !ctx.force) return@withContext
         if (macro.actions.isEmpty()) {
             app.logs.warn(macro.name, "宏没有动作，跳过")
             return@withContext
@@ -184,7 +218,9 @@ class MacroEngine(private val app: AutoFlowApp) {
         val name = action.params["name"].orEmpty()
         val op = action.params["op"] ?: "notEmpty"
         val expected = ActionExecutors.magic(action.params["value"].orEmpty(), ctx)
-        val actual = ctx.vars[name] ?: return op == "empty"
+        // 「如果」动作既可以判断局部变量，也可以判断全局变量。
+        val hasValue = ctx.globals.containsKey(name) || ctx.locals.containsKey(name)
+        val actual = if (hasValue) ctx.resolve(name) else return op == "empty"
         return when (op) {
             "empty" -> actual.isEmpty()
             "notEmpty" -> actual.isNotEmpty()

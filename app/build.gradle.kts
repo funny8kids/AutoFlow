@@ -13,8 +13,8 @@ android {
         applicationId = "com.autoflow.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 51
-        versionName = "2.27.0"
+        versionCode = 52
+        versionName = "2.28.0"
         vectorDrawables { useSupportLibrary = true }
     }
 

@@ -249,7 +249,7 @@ private fun PermissionPage(
         }
         item {
             Text(
-                "日历、位置等权限会在用到对应功能时再请求。",
+                "首次启动会申请通知、短信、日历、位置、通讯录等权限，可在系统设置中随时关闭。",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFF6B7899),
             )
@@ -301,9 +301,9 @@ private fun PermRow(title: String, desc: String, ok: Boolean, onClick: () -> Uni
 private fun TemplatePage(installedNames: Set<String>, onInstall: (TemplateInfo) -> Unit) {
     val picks = remember {
         listOf(
-            Templates.all.first { it.id == "torch_blink" },
             Templates.all.first { it.id == "silent_at_night" },
             Templates.all.first { it.id == "office_wifi_silent" },
+            Templates.all.first { it.id == "low_battery_alert" },
         )
     }
     LazyColumn(

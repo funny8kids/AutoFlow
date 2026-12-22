@@ -48,9 +48,21 @@ class ActionExecutors(private val app: AutoFlowApp) {
     private var mediaPlayer: android.media.MediaPlayer? = null
     private var wifiLockRef: android.net.wifi.WifiManager.WifiLock? = null
     private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var pendingSpeech: String? = null
 
     init {
-        runCatching { tts = TextToSpeech(app) { } }
+        runCatching {
+            tts = TextToSpeech(app) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    ttsReady = true
+                    pendingSpeech?.let { text ->
+                        pendingSpeech = null
+                        speak(text)
+                    }
+                }
+            }
+        }
     }
 
     suspend fun run(macro: com.autoflow.app.core.Macro, action: ActionSpec, ctx: RunContext) {
@@ -77,7 +89,8 @@ class ActionExecutors(private val app: AutoFlowApp) {
                 if (name.isNotEmpty()) {
                     if (scope == "global") {
                         ctx.globals[name] = value
-                        app.globals.upsert(Variable(name, VarType.STRING, value))
+                        val existingType = app.globals.vars.value.firstOrNull { it.name == name }?.type
+                        app.globals.upsert(Variable(name, existingType ?: VarType.STRING, value))
                     } else {
                         ctx.locals[name] = value
                     }
@@ -228,7 +241,10 @@ class ActionExecutors(private val app: AutoFlowApp) {
                     app.logs.info(macro.name, "读取屏幕 ${text.length} 字")
                 }
             }
-            "delay" -> delay(((p["seconds"]?.toLongOrNull() ?: 1L) * 1000L).coerceIn(0L, 600_000L))
+            "delay" -> waitCancellable(
+                ((p["seconds"]?.toLongOrNull() ?: 1L).coerceIn(0L, 600L)) * 1000L,
+                ctx,
+            )
             "logMessage" -> app.logs.info(macro.name, magic(p["text"].orEmpty(), ctx))
             "comment", "if", "else", "endif", "loop", "endloop", "breakLoop", "stopMacro" -> Unit
             // ---- 文本处理 ----
@@ -278,6 +294,8 @@ class ActionExecutors(private val app: AutoFlowApp) {
                     "vibrate" -> AudioManager.RINGER_MODE_VIBRATE
                     else -> AudioManager.RINGER_MODE_NORMAL
                 }
+            }.onFailure {
+                app.logs.warn(macro.name, "切换铃声模式失败（Android 7+ 需授予「勿扰权限」）：${it.message}")
             }
             "sendBroadcast" -> {
                 val action = p["action"].orEmpty()
@@ -359,10 +377,14 @@ class ActionExecutors(private val app: AutoFlowApp) {
             "unzipFile" -> withContext(Dispatchers.IO) {
                 runCatching {
                     val zip = File(app.filesDir, p["zip"].orEmpty().ifBlank { "archive.zip" })
+                    val root = app.filesDir.canonicalFile
                     java.util.zip.ZipInputStream(zip.inputStream().buffered()).use { zis ->
                         var entry = zis.nextEntry
                         while (entry != null) {
-                            val target = File(app.filesDir, entry.name)
+                            val target = File(root, entry.name).canonicalFile
+                            if (target != root && !target.path.startsWith(root.path + File.separator)) {
+                                throw SecurityException("非法的压缩包路径：${entry.name}")
+                            }
                             target.parentFile?.mkdirs()
                             target.outputStream().use { zis.copyTo(it) }
                             entry = zis.nextEntry
@@ -422,7 +444,7 @@ class ActionExecutors(private val app: AutoFlowApp) {
                 val nm = app.getSystemService(NotificationManager::class.java)
                 val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                     Notification.Builder(app, AutoFlowApp.CHANNEL_ID) else Notification.Builder(app)
-                val n = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                val n = builder.setSmallIcon(com.autoflow.app.R.drawable.ic_notification)
                     .setContentTitle(magic(p["title"].orEmpty(), ctx).ifBlank { macro.name })
                     .setContentText(magic(p["text"].orEmpty(), ctx))
                     .setStyle(
@@ -1114,13 +1136,16 @@ class ActionExecutors(private val app: AutoFlowApp) {
                 val words = s.trim().split("\\s+".toRegex()).count { it.isNotBlank() }
                 ctx.locals[p["toVar"].orEmpty()] = "chars=$chars words=$words"
             }
-            "delayRandom" -> delay(
-                ((p["minSeconds"]?.toLongOrNull() ?: 1L).coerceIn(0, 600) * 1000L) +
-                    kotlin.random.Random.nextLong(
-                        0L,
-                        ((p["maxSeconds"]?.toLongOrNull() ?: 5L).coerceIn(0, 600) * 1000L).coerceAtLeast(1L),
-                    ).coerceAtMost(60_000L),
-            )
+            "delayRandom" -> {
+                val minSeconds = (p["minSeconds"]?.toLongOrNull() ?: 1L).coerceIn(0L, 600L)
+                val maxSeconds = (p["maxSeconds"]?.toLongOrNull() ?: 5L).coerceIn(minSeconds, 600L)
+                val waitMs = if (maxSeconds > minSeconds) {
+                    kotlin.random.Random.nextLong(minSeconds * 1000L, maxSeconds * 1000L + 1L)
+                } else {
+                    minSeconds * 1000L
+                }
+                waitCancellable(waitMs, ctx)
+            }
             "toastLong" -> main { Toast.makeText(it, magic(p["text"].orEmpty(), ctx), Toast.LENGTH_LONG).show() }
             "imageWatermarkText" -> withContext(Dispatchers.IO) {
                 runCatching {
@@ -1211,7 +1236,7 @@ class ActionExecutors(private val app: AutoFlowApp) {
                 val name = magic(p["name"].orEmpty(), ctx)
                 val target = app.store.macros.value.firstOrNull { it.name == name && it.id != macro.id }
                 if (target != null) {
-                    app.engine.run(target, "由宏「${macro.name}」调用")
+                    app.engine.runFromMacro(target, ctx, "由宏「${macro.name}」调用")
                     app.logs.info(macro.name, "→ 调用宏「$name」")
                 } else app.logs.error(macro.name, "找不到宏：$name")
             }
@@ -1220,6 +1245,7 @@ class ActionExecutors(private val app: AutoFlowApp) {
                 val target = app.store.macros.value.firstOrNull { it.name == name && it.id != macro.id }
                 if (target != null) {
                     app.store.upsert(target.copy(enabled = true))
+                    app.triggers.refresh()
                     app.logs.info(macro.name, "已启用宏「$name」")
                 } else app.logs.error(macro.name, "找不到宏：$name")
             }
@@ -1228,12 +1254,14 @@ class ActionExecutors(private val app: AutoFlowApp) {
                 val target = app.store.macros.value.firstOrNull { it.name == name && it.id != macro.id }
                 if (target != null) {
                     app.store.upsert(target.copy(enabled = false))
+                    app.triggers.refresh()
                     app.logs.info(macro.name, "已禁用宏「$name」")
                 } else app.logs.error(macro.name, "找不到宏：$name")
             }
             "disableAllOthers" -> {
                 val others = app.store.macros.value.filter { it.id != macro.id && it.enabled }
                 others.forEach { app.store.upsert(it.copy(enabled = false)) }
+                app.triggers.refresh()
                 app.logs.info(macro.name, "已禁用其余 ${others.size} 个宏")
             }
             "imageRoundCorners" -> withContext(Dispatchers.IO) {
@@ -1526,7 +1554,14 @@ class ActionExecutors(private val app: AutoFlowApp) {
             app.packageManager.getPackageInfo(c.params["package"].orEmpty(), 0)
             true
         }.getOrDefault(false)
-        "varEquals" -> ctx?.vars?.get(c.params["name"].orEmpty()) == c.params["value"].orEmpty()
+        "varEquals" -> {
+            val name = c.params["name"].orEmpty()
+            val actual = if (ctx != null && (ctx.globals.containsKey(name) || ctx.locals.containsKey(name))) {
+                ctx.resolve(name)
+            } else ""
+            val expected = if (ctx != null) magic(c.params["value"].orEmpty(), ctx) else c.params["value"].orEmpty()
+            actual == expected
+        }
         "accessibilityOn" -> AutoAccessibilityService.isConnected() || AutoAccessibilityService.isEnabled(app)
         "screenOff" -> app.getSystemService(PowerManager::class.java)?.isInteractive != true
         "screenLocked" -> app.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
@@ -1703,11 +1738,6 @@ class ActionExecutors(private val app: AutoFlowApp) {
             ) == 0
         }.getOrDefault(true)
         "batteryNotCharging" -> chargingType() == 0
-        "wifiConnected" -> runCatching {
-            val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
-            val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
-        }.getOrDefault(false)
         "appNotRunning" -> runCatching {
             val am = app.getSystemService(android.app.ActivityManager::class.java)
             am.runningAppProcesses?.any { it.processName == c.params["package"].orEmpty() } != true
@@ -1747,7 +1777,7 @@ class ActionExecutors(private val app: AutoFlowApp) {
         val nm = app.getSystemService(NotificationManager::class.java)
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(app, AutoFlowApp.CHANNEL_ID)
         else Notification.Builder(app)
-        val n = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+        val n = builder.setSmallIcon(com.autoflow.app.R.drawable.ic_notification)
             .setContentTitle(title.ifBlank { tag }).setContentText(text).setAutoCancel(true).build()
         runCatching { nm.notify(System.currentTimeMillis().toInt(), n) }
     }
@@ -1806,6 +1836,8 @@ class ActionExecutors(private val app: AutoFlowApp) {
                 "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
                 "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
                 "stop" -> KeyEvent.KEYCODE_MEDIA_STOP
+                "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
+                "play" -> KeyEvent.KEYCODE_MEDIA_PLAY
                 else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
             }
             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
@@ -1821,7 +1853,22 @@ class ActionExecutors(private val app: AutoFlowApp) {
 
     private fun speak(text: String) {
         if (text.isBlank()) return
+        if (!ttsReady || tts == null) {
+            // TTS 初始化是异步的；首次播报先排队，避免直接丢弃。
+            pendingSpeech = text
+            return
+        }
         runCatching { tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "autoflow") }
+    }
+
+    /** 可被「停止宏」快速中断的等待：每 50ms 检查一次取消标记。 */
+    private suspend fun waitCancellable(ms: Long, ctx: RunContext) {
+        var remaining = ms.coerceAtLeast(0L)
+        while (remaining > 0L && !ctx.cancelled) {
+            val step = minOf(remaining, 50L)
+            delay(step)
+            remaining -= step
+        }
     }
 
     @Suppress("DEPRECATION")
