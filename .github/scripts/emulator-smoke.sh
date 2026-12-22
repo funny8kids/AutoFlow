@@ -54,6 +54,10 @@ echo "instrument exit code: $INSTRUMENT_CODE"
 echo "::endgroup::"
 
 echo "::group::Collect diagnostics"
+# 测试结束后重新拉起 App（已跳过引导），截取真实首页用于 README 与问题排查。
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null 2>&1 || true
+sleep 3
+adb exec-out screencap -p > "$OUT/smoke-home.png" || true
 adb exec-out screencap -p > "$OUT/smoke-screen.png" || true
 adb logcat -d -v threadtime > "$OUT/logcat.txt" || true
 adb shell dumpsys activity services > "$OUT/services.txt" || true

@@ -11,6 +11,12 @@
 [![minSdk](https://img.shields.io/badge/minSdk-26-3DDC84)](https://developer.android.com/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+<br/>
+
+**⚡ 本地优先 · 🔋 自适应省电 · 🧩 118 / 214 / 88 能力矩阵 · 🎨 Material 3**
+
+[功能全景](#核心能力) · [界面预览](#界面预览) · [执行架构](#执行架构) · [快速开始](#快速开始) · [下载 Release](https://github.com/funny8kids/AutoFlow/releases/latest)
+
 </div>
 
 ---
@@ -36,6 +42,16 @@ AutoFlow 是一个本地优先的 Android 自动化引擎：用 **触发器（Wh
 </p>
 
 <p align="center"><sub>首页控制台：运行状态、核心指标、快捷操作与权限健康一览</sub></p>
+
+## ✨ 亮点速览
+
+| ⚡ 自适应省电 | 🧩 可视化编排 |
+|---|---|
+| 不再固定 3 秒空转轮询；按触发器需求与屏幕状态动态调度，灭屏自动降频 | 触发器、条件、动作三段式编辑，支持 `if/else`、循环、动作块与变量 |
+| **🛡 分级权限** | **🎨 商业级界面** |
+| 公开 API → 通知 → 无障碍 → Shizuku → Root，逐级降级并明确提示 | Material 3 深浅色/AMOLED、品牌启动页、首页控制台、统一通知图标 |
+| **🤖 AI 生成** | **🔐 本地优先** |
+| 一句话生成单个宏或模板包，提示词由注册表动态生成，不写死能力 | 宏与变量只存本机；API Key 不上传；备份采用 AES-GCM 加密 |
 
 ## 核心能力
 
@@ -109,6 +125,12 @@ AutoFlow 只在你主动启用相关能力时使用对应权限：
 [![Latest Release](https://img.shields.io/github/v/release/funny8kids/AutoFlow?display_name=tag&sort=semver)](https://github.com/funny8kids/AutoFlow/releases/latest)
 
 ## 快速开始
+
+### 三步上手
+
+1. 从 [Releases](https://github.com/funny8kids/AutoFlow/releases/latest) 下载 APK 安装
+2. 打开 App，按引导开启无障碍/通知等需要的权限
+3. 从模板库安装一个模板，或在首页点击「新建自动化宏」开始编排
 
 ### 环境要求
 
