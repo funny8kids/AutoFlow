@@ -165,6 +165,7 @@ class AutoFlowService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        serviceRunning = true
         createChannel()
         if (!safeStartForeground()) {
             stopSelf()
@@ -210,6 +211,7 @@ class AutoFlowService : Service() {
     }
 
     override fun onDestroy() {
+        serviceRunning = false
         handler.removeCallbacks(poller)
         runCatching { unregisterReceiver(screenReceiver) }
         ioScope.cancel()
@@ -519,6 +521,9 @@ class AutoFlowService : Service() {
         private const val CHANNEL_SERVICE = "autoflow_service"
         private const val NOTIF_ID = 1001
 
+        @Volatile
+        private var serviceRunning = false
+
         fun start(context: Context) {
             // Android 13+ 未授予通知权限时，前台服务仍可运行（通知栏不展示，任务管理器可见）；
             // 不能因此放弃启动，否则应用切换/音乐/天气等轮询触发器会全部失效。
@@ -527,7 +532,12 @@ class AutoFlowService : Service() {
             }
         }
 
-        /** 宏配置变化后唤醒调度器，让新启用的轮询触发器立即生效。 */
-        fun wake(context: Context) = start(context)
+        /** 宏配置变化后唤醒已运行中的调度器；未启动时交由 Activity/Boot 启动，避免冷启动阶段额外拉起 FGS。 */
+        fun wake(context: Context) {
+            if (!serviceRunning) return
+            runCatching {
+                context.startService(Intent(context, AutoFlowService::class.java))
+            }
+        }
     }
 }

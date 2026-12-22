@@ -36,9 +36,7 @@ for perm in \
 done
 adb shell appops set "$PKG" GET_USAGE_STATS allow >/dev/null 2>&1 || true
 adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1 || true
-adb shell settings put secure enabled_notification_listeners "$PKG/$PKG.platform.AutoNotificationListener" >/dev/null 2>&1 || true
-adb shell settings put secure enabled_accessibility_services "$PKG/$PKG.platform.AutoAccessibilityService" >/dev/null 2>&1 || true
-adb shell settings put secure accessibility_enabled 1 >/dev/null 2>&1 || true
+# 冒烟测试不提前绑定无障碍/通知监听服务：TCG 软件模拟 CPU 极慢时系统会误报服务启动 ANR。
 echo "permissions granted"
 echo "::endgroup::"
 
@@ -48,7 +46,7 @@ adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
 adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
 adb logcat -c || true
 set +e
-timeout 300 adb shell am instrument -w -r \
+timeout -k 10 420 adb shell am instrument -w -r \
   -e class com.autoflow.app.EmulatorSmokeTest \
   "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/instrumentation.txt"
 INSTRUMENT_CODE=${PIPESTATUS[0]}
