@@ -51,12 +51,16 @@ jobs:
 
       - name: Run instrumented smoke test on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub-hosted runner 无 KVM 时，允许最新版 emulator 用 TCG 软件模拟启动。
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 34
-          target: google_apis
+          target: aosp_atd
           arch: x86_64
           profile: pixel_5
           disable-animations: true
+          emulator-boot-timeout: 1200
           emulator-options: >-
             -no-snapshot
             -no-window
