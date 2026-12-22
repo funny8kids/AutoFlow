@@ -45,7 +45,7 @@ echo "::endgroup::"
 echo "::group::Run instrumented emulator smoke"
 adb logcat -c || true
 set +e
-adb shell am instrument -w -r \
+timeout 300 adb shell am instrument -w -r \
   -e class com.autoflow.app.EmulatorSmokeTest \
   "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/instrumentation.txt"
 INSTRUMENT_CODE=${PIPESTATUS[0]}
