@@ -2,169 +2,218 @@
 
 # AutoFlow
 
-**把手机变成你自己的自动化平台 · Android Automation, Reimagined**
+**把 Android 手机变成可编程的自动化终端**
 
 [![Build APK](https://github.com/funny8kids/AutoFlow/actions/workflows/android.yml/badge.svg)](https://github.com/funny8kids/AutoFlow/actions/workflows/android.yml)
+[![Emulator Smoke](https://github.com/funny8kids/AutoFlow/actions/workflows/emulator-smoke.yml/badge.svg)](https://github.com/funny8kids/AutoFlow/actions/workflows/emulator-smoke.yml)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
-[![Jetpack Compose](https://img.shields.io/badge/Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![minSdk](https://img.shields.io/badge/minSdk-26-3DDC84?logo=android&logoColor=white)](https://developer.android.com/)
+[![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
+[![minSdk](https://img.shields.io/badge/minSdk-26-3DDC84)](https://developer.android.com/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-
-**118 个触发器 · 214 个动作 · 88 个约束 · AI 生成宏与模板**
 
 </div>
 
 ---
 
-## ✨ 这是什么
+## AutoFlow 是什么
 
-AutoFlow 是一个 Android 自动化工具：用「**触发器 + 条件 + 动作**」把手机上的重复操作变成自动流程。
+AutoFlow 是一个本地优先的 Android 自动化引擎：用 **触发器（When）→ 条件（If）→ 动作（Do）** 把手机上重复的操作编排成可复用、可分享、可自动执行的宏。
 
-和同类工具相比，它有三个不同：
+它面向希望完全掌控设备自动化的用户，同时提供现代 Material 3 界面、AI 辅助生成、动作块、变量系统与分级权限能力。
 
-| | AutoFlow | 常见方案 |
-|---|---|---|
-| **界面** | Material 3 · 渐变头图 · 卡片流 · 底部抽屉 | 传统列表 + 弹窗 |
-| **AI** | 内置 DeepSeek：一句话生成宏，或生成**整套模板包** | 无 / 仅云端 |
-| **能力分级** | 公开 API → 通知 → 无障碍 → Shizuku → Root，逐级降级提示 | 权限失败静默跳过 |
+> AutoFlow 是独立实现项目，与 MacroDroid 及其他同类产品无关联，不包含任何第三方代码或资源。
 
-> 项目目标是对标 MacroDroid 的能力，并做现代化重写。架构参考来自对官方 APK 的逆向分析（见 [docs/](../docs)），实现为独立代码。
+## 核心能力
 
-## 🚀 功能一览
-
-### 触发器（118）
-
-| 分类 | 能力 |
+| 能力 | 说明 |
 |---|---|
-| 时间 | 定时循环、每日定时、整点、每分钟、日期变化 |
-| 电源 | 电量阈值、充满、低电量、电池温度/电压/健康、AC/USB/无线充电、低电耗 |
-| 设备状态 | 屏幕开关、解锁、锁屏、开机、关机、飞行模式、底座、屏保、存储不足、壁纸 |
-| 传感器 | 摇晃、接近、光线、走动、步数、气压、环境温度 |
-| 外设 | 耳机插拔、蓝牙连接/断开/A2DP、USB、媒体按键、NFC 标签 |
-| 网络 | WiFi 开关、指定 SSID、信号弱、扫描完成、网络变化 |
-| 应用 | 安装、卸载、数据清除、更新、应用切换（UsageStats）、通知接收/移除/含文字 |
-| 通信 | 短信接收/发送、通话状态、SIM 状态 |
-| 通用 | **自定义广播**：填任意 Action 即可监听 |
+| **118 个触发器** | 时间、电量、网络、应用、通知、短信/通话、传感器、蓝牙、NFC、日历、天气、天文等 |
+| **214 个动作** | 界面、设备控制、网络、文件、应用、UI 交互、流程控制、图片处理、Root/Shell 等 |
+| **88 个约束** | 时间/星期/日期、电量/温度、网络/WiFi、前台应用、声音/亮度、存储/内存、权限状态等 |
+| **组合逻辑** | 触发器 OR 组合、约束 AND/OR 切换、`if/else`、`loop/breakLoop`、动作块最多 5 层嵌套 |
+| **动作块** | 可复用子流程，支持 JSON 参数注入，宏之间可互相调用并带递归保护 |
+| **变量系统** | 局部/全局变量、字典、数组、魔法文本 `{lv=name}` / `{v=name}` |
+| **AI 生成** | 默认接入 DeepSeek：一句话生成宏或模板包，模型列表动态拉取 |
+| **内置模板** | 9 个实用模板（睡前静音、到公司静音、低电提醒、充满提醒、充电问候等） |
+| **桌面入口** | 桌面小组件、应用内快捷面板、悬浮连点器 |
+| **备份恢复** | AES-GCM + PBKDF2 加密导出/导入全部宏与全局变量 |
+| **分级权限** | 公开 API → 通知使用权 → 无障碍 → Shizuku → Root，逐级降级并给出明确提示 |
 
-### 动作（214）
+## 性能与省电设计
 
-界面 · 设备控制 · 网络 · 变量 · 文本处理 · 文件 · 应用 · UI 交互（无障碍）· 流程控制 · **动作块** · Root/Shell 特权
+AutoFlow 的后台服务采用**自适应轮询调度**，不会固定高频唤醒设备：
 
-### 约束（88）
+| 触发器类型 | 调度策略 |
+|---|---|
+| 应用切换 / 音乐播放 | 亮屏且启用时每 3 秒；灭屏自动停用，亮屏广播立即唤醒 |
+| 日历事件 | 30 秒 |
+| 流量统计 | 5 分钟 |
+| 天气 / 紫外线 / 降水 | 15 分钟，按坐标分组请求 |
+| 空气质量 | 30 分钟 |
+| 定位服务 / 勿扰 / 无障碍 / 漫游 | 30 秒 |
+| 无轮询类触发器 | 休眠 5 分钟，仅保留保活心跳；宏配置变化时立即唤醒 |
 
-时间/星期/日期 · 电量/充电/温度 · 网络/WiFi · 屏幕/锁屏/横竖屏 · 音量/亮度 · 存储/内存 · 前台应用 · 权限可用性（Root/Shizuku/通知使用权）
+其他优化：
 
-### AI（默认 DeepSeek）
+- 天气、空气质量、日历查询全部在 IO 线程执行，不阻塞主线程
+- 定时/循环闹钟使用精准调度并支持触发后重排；删除或禁用宏时自动取消遗留闹钟
+- 传感器、ContentObserver、广播接收器仅在存在对应已启用宏时注册
+- 阈值类触发器使用边沿/单次触发，避免重复执行造成耗电
+- 启动时同步加载宏数据，保证开机广播和系统事件不会读到空列表
 
-- **单宏生成**：一句话 → 一个可运行的宏
-- **模板包生成**：一句话 → 3–5 个配套宏，可单个/全部安装
-- 模型名**不写死**：填入 API Key 后从 `GET /models` 拉取可选模型
-- 提示词由注册表动态生成，AI 只能用真实存在的能力
+## 界面与体验
 
-### 其他
+- 完整 Material 3 深浅色 / AMOLED 纯黑色板与统一形状、字体层级
+- 品牌启动页、沉浸式状态栏、系统栏图标明暗随主题切换
+- 首页控制台：运行状态、核心指标、快捷工具、权限状态卡片
+- 模板库：卡片式模板预览，一键安装
+- 宏编辑器：三段式结构、动作层级缩进、运行/停止横幅、参数表单自动生成
+- 设置页：外观、权限快捷入口、能力分级、备份恢复、AI 配置
+- 统一通知图标与可点击的保活通知
 
-- 🎨 Material 3 设计系统，浅色/深色，每宏独立强调色
-- 🧩 动作块（可复用子流程，支持 JSON 参数注入）
-- 💾 AES-GCM 加密备份（PBKDF2 派生密钥）
-- 🖼️ 桌面小组件 + 应用内快捷面板
-- 🔍 分类与搜索
-- ⚡ 前台服务保活，开机自恢复；自适应轮询按需唤醒（亮屏高频 / 灭屏降频 / 无触发器休眠）
-- 🧠 变量系统：局部/全局、字典/数组、魔法文本 `{v=名}` / `{lv=名}`
-- 🎨 商业级 Material 3 界面：完整色板/形状/字体规范、品牌启动页、沉浸式状态栏与统一通知图标
+## 权限说明
 
-## 📦 下载 / 构建
+AutoFlow 只在你主动启用相关能力时使用对应权限：
 
-### GitHub Actions 自动构建
+| 权限 | 用途 |
+|---|---|
+| 通知使用权 | 通知接收/移除/内容触发 |
+| 无障碍服务 | 点击、滑动、输入、读屏等 UI 交互 |
+| 使用情况访问 | 应用切换/离开应用触发器 |
+| 短信 / 通话 / 联系人 | 短信、来电、通话记录相关触发器与动作 |
+| 日历 | 日历事件触发器、创建/查询日程 |
+| 位置 | WiFi 名称、定位变化、天气坐标、日出日落 |
+| 蓝牙 | 蓝牙连接/A2DP 触发器 |
+| 勿扰权限 | 静音/振动模式切换 |
+| 悬浮窗 | 连点器悬浮球 |
+| Root / Shizuku | 可选的特权 Shell 动作 |
 
-推送到 `main` 或打 tag 会触发 [android.yml](.github/workflows/android.yml)：
+## 快速开始
 
-- 每次提交 → 产出 `AutoFlow-debug-apk` 构建产物（Actions → Artifacts）
-- 打 `v*` tag → 自动创建 Release 并附加 APK
+### 环境要求
+
+- JDK 17
+- Android SDK 35（compileSdk 35，minSdk 26）
+- Gradle 8.9（通过 `./gradlew` 自动下载）
 
 ### 本地构建
 
 ```bash
-# 需要 JDK 17+ 与 Android SDK 35
 export ANDROID_SDK_ROOT=/path/to/android-sdk
-./gradlew assembleDebug
-# 产物：app/build/outputs/apk/debug/app-debug.apk
+bash ./gradlew assembleDebug
+# APK: app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## ✅ 测试
-
-CI 在打包前先跑 JVM 测试（Robolectric），失败即阻断发布：
-
-| 测试 | 覆盖 |
-|---|---|
-| `StartupTest` | Application 初始化、MainActivity 启动、首页 Dashboard 渲染 |
-| `UiSmokeTest` | 宏编辑器 / 快捷面板 / 动作块 / 全局变量 / 备份 / 设置 / AI / 模板 / 引导 / 连点器页面渲染 |
-| `EngineTest` | if、loop、breakLoop、变量读写 |
-| `RegistrySanityTest` | 118+214+88 条目的 type 唯一、名称非空、参数键不重复 |
-| `TemplatesSanityTest` | 内置模板引用的触发器/动作/约束与参数键全部存在 |
+### 本地测试
 
 ```bash
-./gradlew testDebugUnitTest
+# JVM / Robolectric 单元测试 + Compose UI 冒烟（37 项）
+bash ./gradlew testDebugUnitTest
+
+# 构建真机/模拟器冒烟测试 APK
+bash ./gradlew assembleDebugAndroidTest
 ```
 
-## 🏗️ 架构
+### 模拟器冒烟测试
+
+仓库内置 GitHub Actions workflow [emulator-smoke.yml](.github/workflows/emulator-smoke.yml)：
+
+1. 启动 API 34 x86_64 Android Emulator
+2. 安装 debug APK 与 instrumentation APK
+3. 自动授予运行时权限并启用通知/无障碍服务
+4. 启动 App，验证：跳过引导 → 首页 → 模板库 → 新建宏编辑器 → 返回首页
+5. 检查 `logcat` 无崩溃/ANR，并确认后台 `AutoFlowService` 正常运行
+6. 上传截图、logcat、instrumentation 输出作为构建产物
+
+本地有真机或模拟器时也可以手动运行：
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n com.autoflow.app/.MainActivity
+adb logcat | grep -E "AndroidRuntime|AutoFlow"
+```
+
+## CI / CD
+
+| Workflow | 触发 | 内容 |
+|---|---|---|
+| [android.yml](.github/workflows/android.yml) | push main / PR / tag / 手动 | 单元测试、构建 debug APK、上传产物，tag 时发布 Release |
+| [emulator-smoke.yml](.github/workflows/emulator-smoke.yml) | push main / PR / 手动 | 构建 APK + 在 Android 模拟器上执行 instrumentation 冒烟、抓日志与截图 |
+
+## 项目结构
 
 ```
 app/src/main/java/com/autoflow/app/
 ├── core/
-│   ├── Model.kt          Macro / TriggerSpec / ActionSpec / ConstraintSpec / Variable
-│   ├── Registry.kt       118+214+88 的元数据注册表（驱动全部 UI 与 AI 提示词）
-│   ├── MacroEngine.kt    执行引擎：控制流跳转、动作块递归、守卫
-│   ├── MacroStore.kt     一宏一 JSON + 原子写（.new → rename → .backup）
-│   ├── VarStore.kt       全局变量持久化
-│   ├── Backup.kt         AES-GCM 备份编解码
-│   ├── Capability.kt     能力分级模型
-│   └── ai/               AiSettings · DeepSeekClient
+│   ├── Model.kt            Macro / TriggerSpec / ActionSpec / ConstraintSpec / Variable
+│   ├── Registry.kt         118 触发器 + 214 动作 + 88 约束的元数据注册表
+│   ├── MacroEngine.kt      执行引擎：控制流、动作块、约束、递归保护
+│   ├── MacroStore.kt       一宏一 JSON + 原子写 + 并发锁
+│   ├── Templates.kt        9 个内置实用模板
+│   ├── VarStore.kt         全局变量持久化
+│   ├── Backup.kt           AES-GCM 加密备份
+│   ├── Capability.kt       权限能力分级
+│   └── ai/                 DeepSeek 客户端与配置
 ├── platform/
-│   ├── ActionExecutors.kt        214 动作 + 88 约束
-│   ├── TriggerManager.kt         触发器调度（广播/闹钟/传感器/观察者）
-│   ├── AutoFlowService.kt        前台服务（保活 + 前台应用/音乐/WiFi 轮询）
-│   ├── AutoAccessibilityService.kt  UI 交互（点击/滑动/输入/读屏）
-│   ├── AutoNotificationListener.kt  通知接收/移除/文本
-│   ├── ShellRunner.kt            Root > Shell
-│   └── QuickWidgetProvider.kt    桌面小组件
-└── ui/                    Compose 界面（列表 / 编辑器 / AI / 设置 / 备份 / 模板）
+│   ├── ActionExecutors.kt  动作/约束执行器
+│   ├── TriggerManager.kt   系统监听、闹钟、传感器、广播调度
+│   ├── AutoFlowService.kt  前台保活 + 自适应轮询
+│   ├── AutoAccessibilityService.kt  无障碍 UI 交互
+│   ├── AutoNotificationListener.kt  通知监听
+│   ├── AutoFlowOverlayService.kt    连点器悬浮球
+│   ├── ShellRunner.kt      Root / Shell 执行
+│   └── QuickWidgetProvider.kt 桌面小组件
+└── ui/
+    ├── Theme.kt            Material 3 色板 / 字体 / 形状
+    ├── UiCommon.kt         通用卡片、徽章、状态组件
+    ├── AppRoot.kt          导航 / 首页 / 宏列表
+    ├── MacroEditorScreen.kt
+    ├── TemplatesScreen.kt
+    ├── SettingsScreen.kt
+    ├── AiScreen.kt
+    ├── AutoClickerScreen.kt
+    └── ...
 ```
 
-**核心设计**：`Registry` 里每条能力都是一个 `ItemSpec`（名称/描述/图标/分类/参数定义）。编辑界面、AI 提示词、参数表单全部由它渲染 —— 新增一个动作只需「注册表加一条 + 执行器加一个分支」，界面零改动。
+核心设计：**注册表驱动一切**。新增一个触发器/动作/约束时，只需在 `Registry.kt` 注册元数据并在 `ActionExecutors.kt` 或 `TriggerManager.kt` 添加实现，编辑表单、参数校验、AI 提示词和模板校验会自动生效。
 
-## 🎯 能力分级
+## 测试与质量
 
+| 测试 | 覆盖 |
+|---|---|
+| `StartupTest` | Application 初始化、MainActivity 冷启动、Dashboard 渲染 |
+| `UiSmokeTest` | 宏编辑器、快捷面板、动作块、变量、备份、设置、AI、模板、引导、连点器页面渲染 |
+| `EngineTest` | if/else、loop、breakLoop、变量、约束 AND/OR |
+| `RunControlTest` | 删除/禁用/停止全部时中断运行中的宏 |
+| `MagicTest` | 魔法文本解析 |
+| `RegistrySanityTest` | 注册表 type 唯一、名称非空、参数键不重复 |
+| `TemplatesSanityTest` | 模板引用的触发器/动作/约束及参数键全部有效 |
+| `EmulatorSmokeTest` | 真机/模拟器：冷启动、引导跳过、首页、模板页、编辑器、返回、后台服务 |
+
+## 路线图
+
+- [x] v2.28.0 自适应轮询省电、商业级 Material 3 UI、模拟器冒烟 CI
+- [ ] v3.0 模板市场 / 单宏分享 / 多设备同步
+- [ ] 更多系统级触发器（通知点击、蓝牙扫描、日历时区增强）
+- [ ] 可编程动作块参数类型与调试器
+
+## 数据与隐私
+
+- 宏与全局变量只保存在应用私有目录
+- AI API Key 只保存在本机 SharedPreferences，不会上传到任何 AutoFlow 服务器
+- 天气/空气质量调用公开 Open-Meteo API；外网 IP 查询调用 ipify
+- 加密备份使用用户提供的密码进行 PBKDF2 派生 + AES-GCM 加密
+
+## 贡献
+
+欢迎提交 Issue 和 PR。提交前请确保：
+
+```bash
+bash ./gradlew testDebugUnitTest assembleDebug
 ```
-公开 API  <  通知使用权  <  无障碍  <  Shizuku(ADB)  <  Root
-```
 
-每个动作声明最低要求，运行时探测当前可用级别；不满足时**明确提示去开启**，而不是静默失败。
+涉及 UI 或启动流程的改动，请同时确认 `Emulator Smoke` workflow 通过。
 
-## 🗺️ 路线图
-
-- [x] v0.1 架构跑通、可安装 APK
-- [x] v0.4 变量系统（局部/全局、字典/数组）
-- [x] v0.5 无障碍 UI 交互
-- [x] v0.6 AES-GCM 加密备份
-- [x] v0.7 桌面小组件 + 快捷面板
-- [x] v0.8 能力分级 + 特权 Shell
-- [x] v0.9 Action Block
-- [x] v1.0 前台服务自愈
-- [x] v1.3 AI 模板包
-- [x] v2.0 覆盖度 71/109/38
-- [x] v2.1 覆盖度 83/131/50
-- [x] v2.2 覆盖度 93/146/58
-- [x] v2.3 覆盖度 100/161/64（启动崩溃修复 + 固定签名）
-- [x] v2.27.0 覆盖度 118/214/88（触发链路可靠性 + 模板精简）
-- [x] v2.28.0 自适应轮询省电 + 商业级 UI 质感 + 通知/启动页精修
-- [ ] v3.0 模板市场 / 宏分享 / 多设备同步
-
-## ⚠️ 说明
-
-- 本项目是**独立实现**，与 MacroDroid（Arlosoft）无关联，未包含其代码或资源。
-- 部分能力（如 Root/Shizuku 命令、通知使用权）需要用户自行授权。
-- 应用内 AI 使用的 API Key 只保存在本机 SharedPreferences，不会上传。
-
-## 📄 License
+## License
 
 [MIT](LICENSE)
